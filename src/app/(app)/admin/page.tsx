@@ -28,7 +28,7 @@ import InviteLink from '@/components/admin/InviteLink'
 import DeleteUserButton from '@/components/admin/DeleteUserButton'
 import ArchiveUserButton from '@/components/admin/ArchiveUserButton'
 import { isAdmin } from '@/lib/auth/admins'
-import { Monitor, ExternalLink, Award, Swords, TrendingUp } from 'lucide-react'
+import { Monitor, ExternalLink, Award, Swords, TrendingUp, Gift } from 'lucide-react'
 import { UNPLAYED_STATUSES } from '@/lib/domain/gameStatus'
 import SectionCard from '@/components/common/SectionCard'
 
@@ -177,6 +177,33 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           Open daily tournament
           <ExternalLink className="h-3.5 w-3.5 opacity-60" />
         </a>
+      </SectionCard>
+
+      {/* Christmas games — the one-day office event at /xmas. Remove after the event. The host
+          panel opens in this tab so it stays inside the installed app. */}
+      <SectionCard
+        title="Christmas games 🎄" compact
+        description={<>
+          Run the office Christmas games: teams, the TV slideshow and the quiz rounds. Players join
+          at <span className="font-mono">/xmas</span> with just their name.
+        </>}
+      >
+        <div className="flex flex-wrap gap-2">
+          <Link href="/xmas/host" className={cn(buttonVariants({ variant: 'outline' }), 'gap-2')}>
+            <Gift className="h-4 w-4" />
+            Open host panel
+          </Link>
+          <a
+            href="/xmas/screen"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(buttonVariants({ variant: 'outline' }), 'gap-2')}
+          >
+            <Monitor className="h-4 w-4" />
+            Open TV screen
+            <ExternalLink className="h-3.5 w-3.5 opacity-60" />
+          </a>
+        </div>
       </SectionCard>
 
       {/* Tournament switcher — swap between concurrent tournaments (e.g. the live one and a

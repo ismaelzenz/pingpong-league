@@ -6,7 +6,9 @@ const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-passwor
 
 // Fully open to everyone (logged in or not) with no redirect either way — e.g. the office
 // wall display, which runs on a TV that can't log in.
-const OPEN_PATHS = ['/display']
+// `/xmas` is the one-day Christmas games: players join by name, no account. Its host panel
+// (/xmas/host) checks for a pong admin session itself.
+const OPEN_PATHS = ['/display', '/xmas']
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
