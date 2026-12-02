@@ -64,6 +64,8 @@ export type XmasQuiz = {
   question: {
     id: string
     prompt: string
+    /** Emoji quiz: whether the emojis are a film or a song. */
+    category: 'film' | 'song' | null
     options: string[] | null
     image: string | null
     /** Memory: what's on the tray. Only sent while it's being studied, and after Reveal. */

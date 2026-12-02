@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { postJson, useCountdown, useElapsedMs } from './useXmasState'
 import GameRules from './GameRules'
 import { placeOf } from '@/lib/xmas/scoring'
@@ -161,6 +161,7 @@ export function QuizTV({ state, quiz, clockOffset, emoji, name, slug }: {
           // eslint-disable-next-line @next/next/no-img-element -- local files in /public, any size
           <img src={q.image} alt="" className="max-h-[38vh] max-w-[60vw] rounded-2xl object-contain shadow-2xl" />
         )}
+        {q.category && <CategoryBadge category={q.category} size="tv" />}
         <p className={quiz.kind === 'choice' ? 'text-[9vw] leading-none' : 'text-[4.5vw] leading-tight font-bold'}>{q.prompt}</p>
         {quiz.kind === 'price' && revealed && (
           <p className="text-[6vw] font-extrabold text-amber-300 tabular-nums">{money(quiz, quiz.correct!)}</p>
@@ -365,17 +366,28 @@ export function QuizPhone({ state, quiz, clockOffset, refresh }: {
     )
   }
 
+  // A typed price that wasn't sent yet still gets locked in, so the pad stays mounted at time's up.
+  if (quiz.kind === 'price') {
+    return <PricePad key={quiz.question?.id} quiz={quiz} onDone={refresh} header={header} timeUp={left === 0} footer={teammatesLine} />
+  }
+
   if (left === 0) return <Panel>{header}<p className="text-2xl font-bold">Time’s up! ⏰</p></Panel>
 
   return (
     <div>
       {header}
-      {quiz.kind === 'choice'
-        ? <ChoicePad quiz={quiz} onDone={refresh} />
-        : <PricePad quiz={quiz} onDone={refresh} />}
+      <ChoicePad quiz={quiz} onDone={refresh} />
       <p className="mt-3 text-center text-xs text-slate-400">{teammatesLine} · your first answer is final</p>
     </div>
   )
+}
+
+/** "🎬 Film" / "🎵 Song" above an emoji question. */
+function CategoryBadge({ category, size }: { category: 'film' | 'song'; size: 'tv' | 'phone' }) {
+  const label = category === 'film' ? '🎬 Film' : '🎵 Song'
+  const tone = category === 'film' ? 'bg-sky-500/20 text-sky-200 ring-sky-300/50' : 'bg-pink-500/20 text-pink-200 ring-pink-300/50'
+  const sizing = size === 'tv' ? 'px-[2vw] py-[0.8vh] text-[2.6vw] ring-2' : 'px-4 py-1 text-base ring-1'
+  return <span className={`inline-block rounded-full font-bold tracking-wide uppercase ${tone} ${sizing}`}>{label}</span>
 }
 
 function ChoicePad({ quiz, onDone }: { quiz: XmasQuiz; onDone: () => void }) {
@@ -388,8 +400,10 @@ function ChoicePad({ quiz, onDone }: { quiz: XmasQuiz; onDone: () => void }) {
     setBusy(false)
     onDone()
   }
+  const category = quiz.question!.category
   return (
     <>
+      {category && <div className="mb-3 text-center"><CategoryBadge category={category} size="phone" /></div>}
       <div className="grid grid-cols-1 gap-3">
         {quiz.question!.options!.map((opt, i) => (
           <button
@@ -408,38 +422,63 @@ function ChoicePad({ quiz, onDone }: { quiz: XmasQuiz; onDone: () => void }) {
   )
 }
 
-function PricePad({ quiz, onDone }: { quiz: XmasQuiz; onDone: () => void }) {
+function PricePad({ quiz, onDone, header, timeUp, footer }: {
+  quiz: XmasQuiz; onDone: () => void; header: React.ReactNode; timeUp: boolean; footer: string
+}) {
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
+  async function send() {
     setBusy(true)
     const err = await postJson('/api/xmas/answer', { questionId: quiz.question!.id, answer: value })
     setError(err)
     setBusy(false)
     onDone()
   }
+
+  // Time's up with a guess typed but not sent: lock it in automatically (once).
+  const autoSent = useRef(false)
+  useEffect(() => {
+    if (!timeUp || busy || !value.trim() || autoSent.current) return
+    autoSent.current = true
+    send()
+  })
+
+  if (timeUp) {
+    return (
+      <Panel>
+        {header}
+        <p className="text-2xl font-bold">Time’s up! ⏰</p>
+        {value.trim() && !error && <p className="mt-2 text-slate-300">Locking in {quiz.currency}{value.trim()}…</p>}
+        {error && <p className="mt-2 text-red-300">{error}</p>}
+      </Panel>
+    )
+  }
+
   return (
-    <form onSubmit={submit} className="rounded-2xl bg-white/5 p-5 ring-1 ring-white/10">
-      <p className="mb-3 text-lg font-semibold">{quiz.question!.prompt}</p>
-      <div className="flex items-center gap-2">
-        <span className="text-2xl font-bold">{quiz.currency}</span>
-        <input
-          inputMode="decimal"
-          value={value}
-          onChange={e => setValue(e.target.value)}
-          placeholder="0.00"
-          autoFocus
-          className="h-14 min-w-0 flex-1 rounded-xl bg-slate-950/60 px-4 text-2xl tabular-nums ring-1 ring-white/15 outline-none focus:ring-2 focus:ring-amber-400"
-        />
-      </div>
-      <button disabled={busy || !value.trim()} className="mt-3 h-12 w-full rounded-xl bg-red-600 text-lg font-semibold hover:bg-red-500 disabled:opacity-50">
-        {busy ? 'Sending…' : 'Lock it in'}
-      </button>
-      <p className="mt-2 text-xs text-slate-400">Don’t go over!</p>
-      {error && <p className="mt-2 text-red-300">{error}</p>}
-    </form>
+    <div>
+      {header}
+      <form onSubmit={e => { e.preventDefault(); send() }} className="rounded-2xl bg-white/5 p-5 ring-1 ring-white/10">
+        <p className="mb-3 text-lg font-semibold">{quiz.question!.prompt}</p>
+        <div className="flex items-center gap-2">
+          <span className="text-2xl font-bold">{quiz.currency}</span>
+          <input
+            inputMode="decimal"
+            value={value}
+            onChange={e => setValue(e.target.value)}
+            placeholder="0.00"
+            autoFocus
+            className="h-14 min-w-0 flex-1 rounded-xl bg-slate-950/60 px-4 text-2xl tabular-nums ring-1 ring-white/15 outline-none focus:ring-2 focus:ring-amber-400"
+          />
+        </div>
+        <button disabled={busy || !value.trim()} className="mt-3 h-12 w-full rounded-xl bg-red-600 text-lg font-semibold hover:bg-red-500 disabled:opacity-50">
+          {busy ? 'Sending…' : 'Lock it in'}
+        </button>
+        <p className="mt-2 text-xs text-slate-400">Don’t go over!</p>
+        {error && <p className="mt-2 text-red-300">{error}</p>}
+      </form>
+      <p className="mt-3 text-center text-xs text-slate-400">{footer} · your first answer is final</p>
+    </div>
   )
 }
 
@@ -587,6 +626,23 @@ function MemoryPhone({ state, quiz, clockOffset, refresh, team }: {
     </div>
   )
 
+  async function submit() {
+    setBusy(true)
+    const err = await postJson('/api/xmas/answer', { questionId: q.id, answer: [...picked] })
+    setError(err)
+    setBusy(false)
+    refresh()
+  }
+
+  // Time's up with items picked but not locked in: lock them in automatically (once per tray).
+  const autoSent = useRef<string | null>(null)
+  const timeUp = !studying && left === 0 && quiz.stage === 'question'
+  useEffect(() => {
+    if (!timeUp || mine || busy || picked.size === 0 || autoSent.current === q.id) return
+    autoSent.current = q.id
+    submit()
+  })
+
   if (quiz.stage === 'reveal') {
     const onTray = new Set(parsePicks(quiz.correct))
     const mp = parsePicks(mine?.answer ?? null)
@@ -626,14 +682,16 @@ function MemoryPhone({ state, quiz, clockOffset, refresh, team }: {
     )
   }
 
-  if (left === 0) return <Panel>{header}<p className="text-2xl font-bold">Time’s up! ⏰</p></Panel>
-
-  async function submit() {
-    setBusy(true)
-    const err = await postJson('/api/xmas/answer', { questionId: q.id, answer: [...picked] })
-    setError(err)
-    setBusy(false)
-    refresh()
+  if (left === 0) {
+    const locking = picked.size > 0 && !error
+    return (
+      <Panel>
+        {header}
+        <p className="text-2xl font-bold">Time’s up! ⏰</p>
+        {locking && <p className="mt-2 text-slate-300">Locking in your {picked.size} item{picked.size === 1 ? '' : 's'}…</p>}
+        {error && <p className="mt-2 text-red-300">{error}</p>}
+      </Panel>
+    )
   }
 
   const toggle = (idx: number) => setPicked(prev => {

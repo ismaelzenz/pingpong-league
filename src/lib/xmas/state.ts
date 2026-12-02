@@ -143,6 +143,7 @@ async function buildQuiz(
     question: q && stage !== 'summary' ? {
       id: q.id,
       prompt: q.prompt,
+      category: 'category' in q ? q.category ?? null : null,
       options: 'options' in q ? q.options : null,
       image: 'image' in q ? q.image ?? null : null,
       // The tray only goes out while it's on the TV and after Reveal, so a phone can't keep it

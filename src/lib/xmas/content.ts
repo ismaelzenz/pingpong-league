@@ -9,6 +9,8 @@ export type ChoiceQuestion = {
   id: string
   /** What the TV shows, e.g. an emoji line. */
   prompt: string
+  /** Shown above the emojis so players know what they're guessing. */
+  category?: 'film' | 'song'
   options: string[]
   /** Index into `options`. */
   answer: number
@@ -52,6 +54,7 @@ export const QUIZZES: Record<string, Quiz> = {
     questions: [
       {
         id: 'emoji-home-alone-2',
+        category: 'film',
         // 👦🏼 (not 👦🏻): the blond version, like Kevin. On Windows 👦🏻 has dark hair.
         prompt: '👦🏼✈️🗽🏨🐦',
         options: ['Home Alone', 'Elf', 'Home Alone 2: Lost in New York', 'Miracle on 34th Street'],
@@ -59,30 +62,35 @@ export const QUIZZES: Record<string, Quiz> = {
       },
       {
         id: 'emoji-last-christmas',
+        category: 'song',
         prompt: '🎄❤️🎁➡️🗑️💔',
         options: ['Santa Tell Me', 'Last Christmas', 'Fairytale of New York', 'Mistletoe'],
         answer: 1,
       },
       {
         id: 'emoji-frozen',
+        category: 'film',
         prompt: '👭❄️🏰🚪⛄',
         options: ['The Snow Queen', 'Snow White and the Huntsman', 'The Snowman', 'Frozen'],
         answer: 3,
       },
       {
         id: 'emoji-christmas-carol',
+        category: 'film',
         prompt: '👴🏻💰⛓️👻👻👻',
         options: ['A Christmas Carol', 'Scrooged', 'Ghosts of Girlfriends Past', 'The Nightmare Before Christmas'],
         answer: 0,
       },
       {
         id: 'emoji-all-i-want',
+        category: 'song',
         prompt: '🙅‍♀️🎁🎄👉❤️',
         options: ['Santa Baby', 'Jingle Bell Rock', 'All I Want for Christmas Is You', 'It’s Beginning to Look a Lot Like Christmas'],
         answer: 2,
       },
       {
         id: 'emoji-polar-express',
+        category: 'film',
         prompt: '🚂❄️🎫🎅🏻🔔',
         options: ['Snowpiercer', 'The Polar Express', 'Klaus', 'Arthur Christmas'],
         answer: 1,
