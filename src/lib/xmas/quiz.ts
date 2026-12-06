@@ -2,7 +2,7 @@ import { inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { QUIZZES, type MemoryItem, type MemoryTray, type Quiz } from './content'
 import { xmasAnswers } from './schema'
-import { round1, scoreChoice, scoreMemory, scorePrice } from './scoring'
+import { scoreChoice, scoreMemory, scorePrice } from './scoring'
 
 export type AnswerRow = typeof xmasAnswers.$inferSelect
 
@@ -67,7 +67,8 @@ export function scoreQuestion(quiz: Quiz, index: number, answers: AnswerRow[], e
       const sum = rows.reduce((s, a) => s + players.get(a.playerId)!, 0)
       // Never divide by fewer than actually answered (someone may have moved team mid-round).
       const divisor = Math.max(eligible.get(teamId) ?? 0, rows.length)
-      teams.set(teamId, round1(sum / divisor))
+      // Exact: rounding here could tie teams that aren't level. Screens round for display.
+      teams.set(teamId, sum / divisor)
     }
     return { teams, players }
   }
@@ -145,5 +146,5 @@ export function roundTotals(quiz: Quiz, answers: AnswerRow[], count: number, tea
       if (totals.has(teamId)) totals.set(teamId, totals.get(teamId)! + pts)
     }
   }
-  return [...totals].map(([teamId, points]) => ({ teamId, points: round1(points) }))
+  return [...totals].map(([teamId, points]) => ({ teamId, points }))
 }

@@ -331,11 +331,11 @@ function quizStep(quiz: NonNullable<XmasState['quiz']>): { status: string; prima
         break
       }
       primary = isLast
-        ? { label: 'Finish round & save placements', action: 'quizSummary' }
+        ? { label: 'Save placements & show leaderboard', action: 'quizSummary' }
         : { label: `Next: ${noun} ${quiz.index! + 2}`, action: 'quizNext' }
       break
     default:
-      status = 'Round results on the TV · placements saved below'
+      status = 'Round finished · placements saved below · the TV shows the leaderboard'
       primary = null
   }
 

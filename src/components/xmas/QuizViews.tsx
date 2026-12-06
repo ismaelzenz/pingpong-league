@@ -74,8 +74,9 @@ function ReadyTV({ n, label, caption = 'Get ready…' }: { n: Step; label: strin
   )
 }
 
-const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
-/** "1 pt", "0 pts", "7.5 pts". */
+/** Points for display: whole numbers as they are, anything else to 2 decimals (scores are exact). */
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2))
+/** "1 pt", "0 pts", "7.52 pts". */
 const pts = (n: number) => `${fmt(n)} ${n === 1 ? 'pt' : 'pts'}`
 
 /** Best guess for a team that isn't over the price (what counts in Guess the price). */
@@ -342,7 +343,7 @@ export function QuizPhone({ state, quiz, clockOffset, refresh }: {
         <Panel tone={myPts > 0 ? 'good' : 'bad'}>
           {header}
           <p className="text-5xl">{myPts > 0 ? '🎉' : mine ? '😬' : '⌛'}</p>
-          <p className="mt-2 text-2xl font-bold">{myPts > 0 ? `You got +${myPts}` : mine ? 'Not this time' : 'No answer'}</p>
+          <p className="mt-2 text-2xl font-bold">{myPts > 0 ? `You got +${fmt(myPts)}` : mine ? 'Not this time' : 'No answer'}</p>
           <p className="mt-2 text-slate-200">Answer: <b>{quiz.question?.options?.[Number(quiz.correct)]}</b></p>
           <p className="mt-4 text-sm text-slate-300">{team.name}: +{fmt(teamPts)} this question · {fmt(roundPts)} this round</p>
         </Panel>
@@ -672,7 +673,7 @@ function MemoryPhone({ state, quiz, clockOffset, refresh, team }: {
       <Panel tone={(mine?.points ?? 0) > 0 ? 'good' : 'bad'}>
         {header}
         <p className="text-5xl">{(mine?.points ?? 0) > 0 ? '🧠' : mine ? '😬' : '⌛'}</p>
-        <p className="mt-2 text-2xl font-bold">{mine ? `You got +${mine.points ?? 0}` : 'No answer'}</p>
+        <p className="mt-2 text-2xl font-bold">{mine ? `You got +${fmt(mine.points ?? 0)}` : 'No answer'}</p>
         {mine && <p className="mt-2 text-slate-200">✓ {right} right · ✗ {mp.length - right} wrong · {onTray.size - right} missed</p>}
         <p className="mt-4 text-sm text-slate-300">{team.name}: +{fmt(teamPts)} this tray · {fmt(roundPts)} this round</p>
       </Panel>

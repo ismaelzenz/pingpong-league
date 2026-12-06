@@ -355,18 +355,20 @@ async function finishRound({ state, gameId, quiz }: CurrentQuiz): Promise<string
   const game = await db.select({ slug: xmasGames.slug }).from(xmasGames).where(eq(xmasGames.id, gameId)).get()
   if (game?.slug === TIEBREAK_SLUG) return finishTiebreak(gameId, quiz, answers, eligible, count, teams.map(t => t.id), shown)
 
-  await setQuestion({ questionIndex: Math.max(0, shown), questionStage: 'summary' })
   // Only teams that scored are placed: a team on 0 round points gets 0 on the leaderboard (no
   // result row, shown as "–" in the host panel), and doesn't take a place from anyone.
   const scored = roundTotals(quiz, answers, count, teams.map(t => t.id), eligible).filter(t => t.points > 0)
   await db.delete(xmasResults).where(eq(xmasResults.gameId, gameId))
-  if (!scored.length) return null
-
-  const places = placesFromTotals(scored)
-  await db.insert(xmasResults).values(scored.map(t => {
-    const place = places.get(t.teamId)!
-    return { gameId, teamId: t.teamId, place, points: pointsForPlace(place) }
-  }))
+  if (scored.length) {
+    const places = placesFromTotals(scored)
+    await db.insert(xmasResults).values(scored.map(t => {
+      const place = places.get(t.teamId)!
+      return { gameId, teamId: t.teamId, place, points: pointsForPlace(place) }
+    }))
+  }
+  // Straight on to this game's leaderboard (with each team's +points), as after a physical game:
+  // no separate round-results screen. Saved first, so the TV never shows it without the points.
+  await setQuestion({ questionIndex: Math.max(0, shown), questionStage: 'summary', phase: 'leaderboard', currentGameId: gameId })
   return null
 }
 

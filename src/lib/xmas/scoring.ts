@@ -4,7 +4,8 @@
 export function scoreChoice(correct: boolean, elapsedMs: number, seconds: number): number {
   if (!correct) return 0
   const frac = Math.min(1, Math.max(0, elapsedMs / (seconds * 1000)))
-  return Math.round(10 - 5 * frac)
+  // Not rounded: two players score the same only if they answered in the same time (to the ms).
+  return 10 - 5 * frac
 }
 
 /** Memory tray: +1 per tray item picked, −1 per decoy picked, never below 0. */
@@ -41,8 +42,6 @@ export function tiebreakContenders(
   return topTied([...totals].map(([teamId, points]) => ({ teamId, points })))
 }
 
-/** Team averages and round totals keep one decimal (an average of 7 and 8 is 7.5). */
-export const round1 = (n: number) => Math.round(n * 10) / 10
 
 /** Points for 1st, 2nd, 3rd closest price guess that doesn't go over. */
 export const PRICE_POINTS = [3, 2, 1]

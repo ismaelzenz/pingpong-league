@@ -62,7 +62,7 @@ function JoinForm({ onJoined }: { onJoined: () => void }) {
         autoComplete="given-name"
         autoFocus
         className="h-12 rounded-xl bg-slate-950/60 px-4 text-lg ring-1 ring-white/15 outline-none focus:ring-2 focus:ring-amber-400"
-        placeholder="e.g. Sam"
+        placeholder="e.g. Zaia"
       />
       {error && <p className="text-sm text-red-300">{error}</p>}
       <button

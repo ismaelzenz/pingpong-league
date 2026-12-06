@@ -120,6 +120,9 @@ function CurrentGame({ state, clockOffset }: { state: XmasState; clockOffset: nu
   const idx = state.games.findIndex(g => g.id === state.currentGameId)
   const game = state.games[idx]
   const meta = gameMeta(state, state.currentGameId)
+  // A finished round goes straight to the leaderboard; Back into it shows that again rather than
+  // a separate results screen. (The tie-breaker keeps its own result screen.)
+  if (state.quiz?.stage === 'summary' && !state.quiz.contenders) return <Leaderboard state={state} />
   if (state.quiz && meta) return <QuizTV state={state} quiz={state.quiz} clockOffset={clockOffset} emoji={meta.emoji} name={meta.name} slug={meta.slug} />
   if (!game) return <Leaderboard state={state} />
   const config = GAME_INFO[game.slug]?.timer
