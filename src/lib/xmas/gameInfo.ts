@@ -1,6 +1,6 @@
 // "How to play" for every game, shown on the TV slide and the phones. Client-safe: no answers here.
 //
-// Snowball Toss and One-Hand Gift Wrap are the real rules; Glove Challenge is still a placeholder. For
+// The physical games' rules are the real ones as agreed with the host. For
 // the app games, keep the times in step with lib/xmas/content.ts.
 
 export type GameInfo = {
@@ -32,14 +32,14 @@ const ROUND = 'Best round total: 5 · 3 · 1 on the leaderboard (0 points scores
 /** Keyed by the game's slug in xmas_games. */
 export const GAME_INFO: Record<string, GameInfo> = {
   'snowball-toss': {
-    summary: 'One minute to throw as many paper snowballs into the bucket as you can.',
+    summary: 'All teams at once: one minute to throw as many paper snowballs into your bucket as you can.',
     steps: [
-      'Each team gets a pile of paper snowballs and one bucket.',
+      'All teams play at the same time. Each team has its own bucket and pile of paper snowballs.',
       'Stand behind the tape line. Throw one snowball at a time, one player after another: never two at once.',
       'Keep throwing until the minute is up. Snowballs that bounce out don’t count.',
     ],
-    who: 'Whole team, one throw at a time',
-    time: '1 minute',
+    who: 'All teams at the same time, whole team throwing in turn',
+    time: '1 minute, everyone together',
     win: 'Most snowballs in the bucket',
     points: PLACED,
     timer: { seconds: 60, perTeam: false, hint: '☃️ One snowball at a time!' },
@@ -47,11 +47,11 @@ export const GAME_INFO: Record<string, GameInfo> = {
   'gift-wrap-relay': {
     summary: 'Wrap your team’s box in one minute, using only one hand.',
     steps: [
-      'Each team wraps its own box. The timer on the TV shows whose turn it is.',
+      'One team at a time: the TV shows whose turn it is. The whole team wraps its own box.',
       'One hand only! Use your second hand and the whole team freezes for 7 seconds.',
       'When the minute is up, hands off. The host judges the presents.',
     ],
-    who: 'Whole team, one team at a time',
+    who: 'One team at a time, the whole team wraps',
     time: '1 minute per team',
     win: 'The host picks the best-wrapped present',
     points: PLACED,
@@ -82,17 +82,17 @@ export const GAME_INFO: Record<string, GameInfo> = {
     points: `+1 per right item, −1 per wrong one, never below 0. Your team scores the average of all its players. ${ROUND}`,
   },
   'glove-challenge': {
-    summary: 'Unwrap as many sweets as you can wearing thick winter gloves.',
+    summary: 'One player, thick winter gloves, one minute: unwrap as many sweets as you can.',
     steps: [
-      'One player per team puts on the gloves; the bowl of wrapped sweets goes in front of them.',
-      'Unwrap sweets one at a time and drop them on the plate.',
-      'Swap players every 20 seconds. The gloves stay on!',
+      'One team at a time: the TV shows whose turn it is. Each team picks ONE player.',
+      'That player puts on the gloves and unwraps sweets one at a time onto the plate.',
+      'Teammates can cheer but not help. The gloves stay on the whole minute!',
     ],
-    who: 'Whole team, swapping every 20 seconds',
-    time: '60 seconds',
+    who: 'One team at a time, one player per team',
+    time: '1 minute per team',
     win: 'Most sweets unwrapped',
     points: PLACED,
-    timer: { seconds: 60, perTeam: false, hint: '🧤 The gloves stay on!' },
+    timer: { seconds: 60, perTeam: true, hint: '🧤 The gloves stay on! Only one player' },
   },
   'guess-the-price': {
     summary: 'How much does it cost? Get closest without going over.',
