@@ -107,8 +107,8 @@ export async function POST(req: NextRequest) {
     }
 
     case 'timerStart': {
-      // A physical game's countdown starts after a 3-2-1: for one team (teamId) or everyone (null).
-      // Also how Restart works: the same again, from a fresh 3-2-1.
+      // A physical game's countdown starts after a 5-second countdown: for one team (teamId) or everyone (null).
+      // Also how Restart works: the same again, from a fresh countdown.
       let teamId: number | null = null
       if (body.teamId !== null && body.teamId !== undefined) {
         if (!isId(body.teamId)) return bad('teamId must be a team or null')
@@ -193,7 +193,7 @@ export async function POST(req: NextRequest) {
         // Opening a question always starts it clean. Without this, a round played before (the
         // rehearsal, a test) leaves its answers behind and teams show as locked in instantly.
         await db.delete(xmasAnswers).where(eq(xmasAnswers.questionId, cur.quiz.questions[next].id))
-        // Opens READY_MS from now: every screen counts 3-2-1 and reveals it at the same moment,
+        // Opens READY_MS from now: every screen counts down and reveals it at the same moment,
         // whichever second its last poll landed in.
         await setQuestion({ questionIndex: next, questionStage: 'question', questionStartedAt: Date.now() + READY_MS, revealAt: null })
       }
@@ -204,7 +204,7 @@ export async function POST(req: NextRequest) {
       const cur = await currentQuiz()
       if (cur instanceof NextResponse) return cur
       if (cur.state.questionIndex === null || cur.state.questionStage !== 'question') return bad('No open question to reveal')
-      // Pressing Reveal during an automatic 3-2-1 just reveals now.
+      // Pressing Reveal during an automatic countdown just reveals now.
       await setQuestion({ questionStage: 'reveal', revealAt: null })
       break
     }

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { xmasSound } from './sound'
 import { GAME_INFO } from '@/lib/xmas/gameInfo'
-import { freezeLeft, timerElapsed } from '@/lib/xmas/types'
+import { countdownStep, freezeLeft, timerElapsed } from '@/lib/xmas/types'
 import type { XmasState } from '@/lib/xmas/types'
 
 /**
@@ -65,7 +65,7 @@ export function useScreenSound(state: XmasState | null, clockOffset: number, on:
         if (freezeKey && freezeKey !== last.freeze && freezeLeft(s.timer, serverNow) > 0) sound.freeze()
         last.freeze = freezeKey
         const key = s.timer.pausedAt ? `${run}:paused:${s.timer.pausedAt}`
-          : elapsed < 0 ? `${run}:ready:${Math.ceil(-elapsed / 1000)}`
+          : elapsed < 0 ? `${run}:ready:${countdownStep(-elapsed)}`
           : left > 10 ? `${run}:running`
           : left > 0 ? `${run}:left:${left}`
           : `${run}:done`
@@ -73,7 +73,7 @@ export function useScreenSound(state: XmasState | null, clockOffset: number, on:
           // Opening the TV page mid-turn sets the baseline without a sound.
           if (last.timer !== '' || elapsed < 400) {
             if (s.timer.pausedAt) { /* silent while paused */ }
-            else if (elapsed < 0) sound.countBeep()
+            else if (elapsed < 0) { if (countdownStep(-elapsed) !== 'lead') sound.countBeep() }
             else if (elapsed < 400) sound.go()
             else if (left <= 0) { if (elapsed - timerSeconds * 1000 < 1500) sound.timeUp() }
             else if (left <= 10) sound.tick(left <= 5)
@@ -104,15 +104,15 @@ export function useScreenSound(state: XmasState | null, clockOffset: number, on:
       let key: string
       let play: () => void
       if (quiz.revealAt !== null) {
-        // Everyone answered: 3-2-1 to the automatic reveal.
-        const n = Math.ceil((quiz.revealAt - now) / 1000)
-        if (n <= 0) return
-        key = `${qid}:auto:${n}`
-        play = () => sound.countBeep()
+        // Everyone answered: the countdown to the automatic reveal (a beep per number, not the lead-in).
+        const step = countdownStep(quiz.revealAt - now)
+        if (step === null) return
+        key = `${qid}:auto:${step}`
+        play = () => { if (step !== 'lead') sound.countBeep() }
       } else if (elapsed < 0) {
-        const n = Math.ceil(-elapsed / 1000)
-        key = `${qid}:ready:${n}`
-        play = () => sound.countBeep()
+        const step = countdownStep(-elapsed)
+        key = `${qid}:ready:${step}`
+        play = () => { if (step !== 'lead') sound.countBeep() }
       } else {
         const total = quiz.seconds * 1000
         const study = (quiz.studySeconds ?? 0) * 1000

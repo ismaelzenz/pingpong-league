@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { useXmasState } from './useXmasState'
 import { ordinal, rankOf } from './PlayerApp'
-import { QuizTV } from './QuizViews'
+import { CountNumber, QuizTV } from './QuizViews'
 import GameRules from './GameRules'
+import FitToScreen from './FitToScreen'
 import { xmasSound } from './sound'
 import { useScreenSound } from './useScreenSound'
 import { GAME_INFO, type GameTimer as GameTimerConfig } from '@/lib/xmas/gameInfo'
-import { freezeLeft, gameMeta, timerElapsed, type XmasState, type XmasTeam, type XmasTimer } from '@/lib/xmas/types'
+import { countdownStep, freezeLeft, gameMeta, timerElapsed, type XmasState, type XmasTeam, type XmasTimer } from '@/lib/xmas/types'
 
 export default function ScreenApp() {
   const { state, offline, clockOffset } = useXmasState(1000)
@@ -127,7 +128,7 @@ function CurrentGame({ state, clockOffset }: { state: XmasState; clockOffset: nu
     return <GameTimer game={game} team={team} timer={state.timer} config={config} clockOffset={clockOffset} />
   }
   return (
-    <div className="flex flex-1 flex-col items-center justify-center text-center">
+    <FitToScreen className="items-center text-center">
       <p className="text-[1.6vw] tracking-[0.3em] text-amber-300 uppercase">Game {idx + 1} of {state.games.length}</p>
       <h1 className="mt-[2vh] flex items-center justify-center gap-[2vw] text-[5vw] leading-none font-extrabold tracking-tight">
         <span className="text-[7vw]">{game.emoji}</span>{game.name}
@@ -140,7 +141,7 @@ function CurrentGame({ state, clockOffset }: { state: XmasState; clockOffset: nu
           </div>
         ))}
       </div>
-    </div>
+    </FitToScreen>
   )
 }
 
@@ -162,7 +163,7 @@ function GameTimer({ game, team, timer, config, clockOffset }: {
   }, [ticking])
   const serverNow = now + clockOffset
   const elapsed = timerElapsed(timer, serverNow)
-  const ready = elapsed !== null && elapsed < 0 ? Math.ceil(-elapsed / 1000) : null
+  const ready = elapsed !== null && elapsed < 0 ? countdownStep(-elapsed) : null
   const left = elapsed === null ? seconds : Math.max(0, Math.ceil((seconds * 1000 - elapsed) / 1000))
   const done = elapsed !== null && left === 0
   const paused = timer.pausedAt !== null
@@ -172,7 +173,7 @@ function GameTimer({ game, team, timer, config, clockOffset }: {
   const urgent = elapsed !== null && left <= 10
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center text-center">
+    <FitToScreen className="items-center text-center">
       {team ? (
         <>
           <p className="text-[1.8vw] tracking-[0.3em] text-amber-300 uppercase">{game.emoji} {game.name}</p>
@@ -191,7 +192,7 @@ function GameTimer({ game, team, timer, config, clockOffset }: {
       {ready !== null ? (
         <>
           <p className="mt-[4vh] text-[2.4vw] text-slate-300">{paused ? '⏸ Paused' : 'Get ready…'}</p>
-          <p key={ready} className="animate-in text-[18vw] leading-none font-extrabold tabular-nums zoom-in-50 fade-in">{ready}</p>
+          <div className="flex h-[18vw] items-center text-[18vw]"><CountNumber n={ready} className="leading-none font-extrabold" /></div>
         </>
       ) : done ? (
         <p className="mt-[6vh] animate-in text-[9vw] leading-none font-extrabold zoom-in-75 fade-in">Hands off! ⏰</p>
@@ -221,7 +222,7 @@ function GameTimer({ game, team, timer, config, clockOffset }: {
           )}
         </div>
       )}
-    </div>
+    </FitToScreen>
   )
 }
 

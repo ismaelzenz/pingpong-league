@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   if (body?.questionId !== q.id) return bad('That question has closed')
 
   const elapsedMs = now - state.questionStartedAt
-  // The 3-2-1 before the question appears: nobody may answer yet.
+  // The countdown before the question appears: nobody may answer yet.
   if (elapsedMs < 0) return bad('Not yet! Wait for the countdown')
   if (elapsedMs > quiz.seconds * 1000 + GRACE_MS) return bad('Time’s up!')
   // Everyone was in and the automatic reveal has started: no latecomers (they'd see the answer).
@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
 
 /**
  * Once every expected player has answered (everyone in a team except the host; only the tied
- * teams in the tie-breaker), schedule the reveal a 3-2-1 from now, saving the rest of the
+ * teams in the tie-breaker), schedule the reveal a countdown from now, saving the rest of the
  * countdown. Guarded on the same question still being open and no reveal scheduled yet, so two
  * last answers landing together just schedule it once.
  */

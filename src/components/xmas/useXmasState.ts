@@ -14,6 +14,9 @@ export function useXmasState(intervalMs = 1500) {
   // Server clock minus this device's clock, so countdowns agree across phones and the TV.
   const [clockOffset, setClockOffset] = useState(0)
   const inFlight = useRef(false)
+  // The round trip of the sample the offset came from: the quicker the trip, the truer the offset.
+  const bestRtt = useRef(Infinity)
+  const offsetRef = useRef<number | null>(null)
   const revealTimers = useRef<ReturnType<typeof setTimeout>[]>([])
   const scheduledFor = useRef<number | null>(null)
 
@@ -21,10 +24,23 @@ export function useXmasState(intervalMs = 1500) {
     if (inFlight.current) return
     inFlight.current = true
     try {
+      const sentAt = Date.now()
       const res = await fetch('/api/xmas/state', { cache: 'no-store' })
       if (!res.ok) throw new Error(String(res.status))
       const data: XmasState = await res.json()
-      setClockOffset(data.serverNow - Date.now())
+      const receivedAt = Date.now()
+      // Server time minus ours, measured at the middle of the round trip. Re-estimating from every
+      // poll made countdowns jitter (each trip takes a different time), so keep the estimate from
+      // the quickest trip seen. It ages a little each poll so a better network can still win, and a
+      // big jump (the device clock changed) is taken at once.
+      const rtt = receivedAt - sentAt
+      const sample = data.serverNow - (sentAt + receivedAt) / 2
+      bestRtt.current += 20
+      if (offsetRef.current === null || rtt <= bestRtt.current || Math.abs(sample - offsetRef.current) > 2000) {
+        bestRtt.current = rtt
+        offsetRef.current = sample
+        setClockOffset(sample)
+      }
       setState(data)
       setOffline(false)
       // An automatic reveal is coming: fetch again right when it's due, so the answer appears on
@@ -33,7 +49,7 @@ export function useXmasState(intervalMs = 1500) {
       if (revealAt !== null && revealAt !== scheduledFor.current && data.quiz) {
         scheduledFor.current = revealAt
         revealTimers.current.forEach(clearTimeout)
-        const wait = revealAt - data.quiz.serverNow
+        const wait = revealAt - data.serverNow
         if (wait > 0 && wait < 10_000) {
           revealTimers.current = [wait + 80, wait + 450].map(ms => setTimeout(() => { void refreshState() }, ms))
         }
@@ -66,7 +82,7 @@ export function useElapsedMs(startedAt: number | null, clockOffset: number, runn
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!running) return
-    // 100 ms so the synchronised reveal after the 3-2-1 lands within a tenth of a second.
+    // 100 ms so the synchronised reveal after the countdown lands within a tenth of a second.
     const id = setInterval(() => setNow(Date.now()), 100)
     return () => clearInterval(id)
   }, [running])

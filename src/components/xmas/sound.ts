@@ -170,7 +170,7 @@ class XmasSound {
     this.tone(urgent ? 'square' : 'sine', urgent ? 1320 : 990, this.now, 0.05, urgent ? 0.25 : 0.3, 0.03)
   }
 
-  /** The 3-2-1 before a question (or before an automatic reveal). */
+  /** The countdown before a question (or before an automatic reveal). */
   countBeep() {
     if (!this.ctx) return
     this.tone('triangle', 660, this.now, 0.16, 0.5)

@@ -484,9 +484,9 @@ function SlideBar({ state, act, clockOffset }: { state: XmasState; act: Act; clo
 }
 
 /**
- * A physical game's countdown on the TV. Gift wrapping is per team: pick the team to start its 3-2-1
+ * A physical game's countdown on the TV. Gift wrapping is per team: pick the team to start its countdown
  * and minute, and Freeze it as a penalty (the clock keeps running). The others have one Start for
- * everyone. All have Pause/Resume, Restart (fresh 3-2-1) and Stop (the TV goes back to the rules).
+ * everyone. All have Pause/Resume, Restart (fresh countdown) and Stop (the TV goes back to the rules).
  */
 function TimerControls({ state, act, clockOffset, gameId }: { state: XmasState; act: Act; clockOffset: number; gameId: number }) {
   const game = state.games.find(g => g.id === gameId)

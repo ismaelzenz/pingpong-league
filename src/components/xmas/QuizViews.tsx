@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { postJson, useCountdown, useElapsedMs } from './useXmasState'
 import GameRules from './GameRules'
+import FitToScreen from './FitToScreen'
 import { placeOf } from '@/lib/xmas/scoring'
-import { gameMeta, pointsForPlace, type XmasQuiz, type XmasState, type XmasTeam } from '@/lib/xmas/types'
+import { countdownStep, gameMeta, pointsForPlace, type XmasQuiz, type XmasState, type XmasTeam } from '@/lib/xmas/types'
 
 // Kahoot-style answer tiles: colour + shape, so they're tellable apart from across the room.
 const OPTION_STYLES = [
@@ -42,21 +43,32 @@ const roundPlace = (quiz: XmasQuiz, points: number) => placeOf(points, quiz.roun
 const playingTeams = (state: XmasState, quiz: XmasQuiz) =>
   quiz.contenders ? state.teams.filter(t => quiz.contenders!.includes(t.id)) : state.teams
 
-/** Whole seconds until the question appears (the synchronised 3-2-1), or null once it's open. */
-function readyIn(quiz: XmasQuiz, elapsedMs: number): number | null {
-  return quiz.stage === 'question' && quiz.startedAt !== null && elapsedMs < 0 ? Math.ceil(-elapsedMs / 1000) : null
+type Step = 'lead' | number
+
+/** The synchronised 3-2-1 before the question appears, or null once it's open. */
+function readyIn(quiz: XmasQuiz, elapsedMs: number): Step | null {
+  return quiz.stage === 'question' && quiz.startedAt !== null ? countdownStep(-elapsedMs) : null
 }
 
-/** Whole seconds until the automatic reveal (everyone has answered), or null if none is coming. */
-function revealIn(quiz: XmasQuiz, sinceRevealMs: number): number | null {
-  return quiz.stage === 'question' && quiz.revealAt !== null && sinceRevealMs < 0 ? Math.ceil(-sinceRevealMs / 1000) : null
+/** The countdown to the automatic reveal (everyone has answered), or null if none is coming. */
+function revealIn(quiz: XmasQuiz, sinceRevealMs: number): Step | null {
+  return quiz.stage === 'question' && quiz.revealAt !== null ? countdownStep(-sinceRevealMs) : null
 }
 
-function ReadyTV({ n, label, caption = 'Get ready…' }: { n: number; label: string; caption?: string }) {
+/** A countdown number, or "Ready?" during the lead-in before the 5. */
+export function CountNumber({ n, className }: { n: Step; className: string }) {
+  return n === 'lead'
+    ? <p key="lead" className={`${className} animate-in fade-in`} style={{ fontSize: '0.45em' }}>Ready?</p>
+    : <p key={n} className={`${className} animate-in tabular-nums zoom-in-50 fade-in`}>{n}</p>
+}
+
+function ReadyTV({ n, label, caption = 'Get ready…' }: { n: Step; label: string; caption?: string }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center text-center">
       <p className="text-[2.2vw] tracking-[0.3em] text-amber-300 uppercase">{label}</p>
-      <p key={n} className="mt-[2vh] animate-in text-[22vw] leading-none font-extrabold tabular-nums zoom-in-50 fade-in">{n}</p>
+      <div className="mt-[2vh] flex h-[22vw] items-center text-[22vw]">
+        <CountNumber n={n} className="leading-none font-extrabold" />
+      </div>
       <p className="mt-[2vh] text-[2vw] text-slate-300">{caption}</p>
     </div>
   )
@@ -86,7 +98,7 @@ export function QuizTV({ state, quiz, clockOffset, emoji, name, slug }: {
   if (quiz.stage === 'intro') {
     const gameNo = state.games.findIndex(g => g.id === quiz.gameId) + 1
     return (
-      <div className="flex flex-1 flex-col items-center justify-center text-center">
+      <FitToScreen className="items-center text-center">
         <p className="text-[1.6vw] tracking-[0.3em] text-amber-300 uppercase">
           {quiz.contenders
             ? `Sudden death · ${playingTeams(state, quiz).map(t => t.name).join(' vs ')}`
@@ -97,14 +109,14 @@ export function QuizTV({ state, quiz, clockOffset, emoji, name, slug }: {
         </h1>
         <div className="mt-[3vh] w-full"><GameRules slug={slug} variant="tv" /></div>
         <p className="mt-[4vh] text-[1.8vw] text-slate-300">Get your phones ready 📱</p>
-      </div>
+      </FitToScreen>
     )
   }
 
   if (quiz.stage === 'summary') {
     const rows = [...quiz.roundTotals].sort((a, b) => b.points - a.points)
     return (
-      <div className="flex flex-1 flex-col items-center justify-center">
+      <FitToScreen className="items-center">
         <p className="text-[2vw] tracking-[0.3em] text-amber-300 uppercase">{emoji} {name} · round results</p>
         <ol className="mt-[5vh] w-full max-w-[60vw] space-y-[2vh]">
           {rows.map(r => {
@@ -125,7 +137,7 @@ export function QuizTV({ state, quiz, clockOffset, emoji, name, slug }: {
             ? <>The winner gets <b>+1</b> on the leaderboard and breaks the tie</>
             : <>Round points decide the places · leaderboard gets <b>5</b> for 1st, <b>3</b> for 2nd, <b>1</b> for 3rd</>}
         </p>
-      </div>
+      </FitToScreen>
     )
   }
 
@@ -294,7 +306,7 @@ export function QuizPhone({ state, quiz, clockOffset, refresh }: {
     return (
       <Panel>
         <p className="text-sm tracking-widest text-amber-300 uppercase">{position(quiz)}</p>
-        <p key={ready} className="my-4 animate-in text-8xl font-extrabold tabular-nums zoom-in-50 fade-in">{ready}</p>
+        <div className="my-4 flex h-24 items-center justify-center text-8xl"><CountNumber n={ready} className="leading-none font-extrabold" /></div>
         <p className="text-slate-300">{quiz.kind === 'memory' ? 'Eyes on the TV!' : 'Get ready…'}</p>
       </Panel>
     )
@@ -305,7 +317,7 @@ export function QuizPhone({ state, quiz, clockOffset, refresh }: {
     return (
       <Panel>
         <p className="text-sm tracking-widest text-amber-300 uppercase">All answers in!</p>
-        <p key={revealing} className="my-4 animate-in text-8xl font-extrabold tabular-nums zoom-in-50 fade-in">{revealing}</p>
+        <div className="my-4 flex h-24 items-center justify-center text-8xl"><CountNumber n={revealing} className="leading-none font-extrabold" /></div>
         <p className="text-slate-300">Here comes the answer…</p>
       </Panel>
     )

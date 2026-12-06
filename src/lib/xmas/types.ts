@@ -15,11 +15,26 @@ export const NAME_MAX = 24
 /** The sudden-death game for a tie at the top. Kept out of the normal games list. */
 export const TIEBREAK_SLUG = 'tie-breaker'
 
-/** Quiz questions open this long after the host presses Start/Next: the 3-2-1 on every screen. */
 /** A freeze penalty in a timed physical game (gift wrapping: using your second hand). */
 export const FREEZE_MS = 7000
 
-export const READY_MS = 3000
+/** Every synchronised countdown (before a question, an automatic reveal, a game timer) counts from this. */
+export const COUNT_FROM = 3
+/**
+ * Screens poll every 1–1.5 s, so they learn about a countdown up to ~1.5 s late. This lead-in
+ * ("Ready?") comes first, so by the time the first number shows every screen has it and each number gets a
+ * full second everywhere.
+ */
+const LEAD_MS = 2000
+/** Questions, automatic reveals and game timers start this long after they're triggered. */
+export const READY_MS = LEAD_MS + COUNT_FROM * 1000
+
+/** What a countdown shows with `msLeft` to go: 'lead' (the "Ready?" before it), 3…1, or null once over. */
+export function countdownStep(msLeft: number): 'lead' | number | null {
+  if (msLeft <= 0) return null
+  if (msLeft > COUNT_FROM * 1000) return 'lead'
+  return Math.ceil(msLeft / 1000)
+}
 
 export type XmasPlayer = { id: number; name: string; teamId: number | null }
 export type XmasTeam = { id: number; name: string; color: string; points: number }
@@ -61,7 +76,7 @@ export type XmasQuiz = {
   currency: string | null
   /** Epoch ms the current question opened, and the server's clock, so phones can correct theirs. */
   startedAt: number | null
-  /** Epoch ms of the automatic reveal once everyone has answered (screens count 3-2-1 to it). */
+  /** Epoch ms of the automatic reveal once everyone has answered (screens count down to it). */
   revealAt: number | null
   serverNow: number
   question: {
@@ -138,7 +153,7 @@ export type XmasState = {
 export type XmasTimer = {
   /** The team that's up (gift wrapping), or null for one clock for everyone. */
   teamId: number | null
-  /** When the team's time starts (after the 3-2-1); null = team picked, clock not started. */
+  /** When the team's time starts (after the countdown); null = team picked, clock not started. */
   startedAt: number | null
   /** When the host paused the clock; null = running. */
   pausedAt: number | null
@@ -146,7 +161,7 @@ export type XmasTimer = {
   freezeUntil: number | null
 }
 
-/** Ms the clock has run (negative during the 3-2-1), or null if it hasn't been started. */
+/** Ms the clock has run (negative during the countdown), or null if it hasn't been started. */
 export function timerElapsed(t: XmasTimer | null, serverNow: number): number | null {
   if (!t?.startedAt) return null
   return (t.pausedAt ?? serverNow) - t.startedAt

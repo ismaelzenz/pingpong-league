@@ -47,7 +47,7 @@ export const xmasState = sqliteTable('xmas_state', {
   /** Epoch ms when the current question opened; the countdown and answer times run from it. */
   questionStartedAt: integer('question_started_at'),
   /**
-   * Epoch ms the current question reveals itself: set (a 3-2-1 ahead) once every expected player
+   * Epoch ms the current question reveals itself: set (a countdown ahead) once every expected player
    * has answered. Null while still waiting, in which case the host reveals by hand.
    */
   revealAt: integer('reveal_at'),
@@ -62,7 +62,7 @@ export const xmasState = sqliteTable('xmas_state', {
   musicPaused: integer('music_paused', { mode: 'boolean' }).notNull().default(false),
   /** Physical-game countdown: the team that's up (gift wrapping), or null for everyone at once. */
   timerTeamId: integer('timer_team_id'),
-  /** Epoch ms the team's minute starts (a 3-2-1 after Start is pressed); null = not started. */
+  /** Epoch ms the team's minute starts (a countdown after Start is pressed); null = not started. */
   timerStartedAt: integer('timer_started_at'),
   /** Epoch ms the host paused the clock; null = running. Resuming shifts startedAt forward. */
   timerPausedAt: integer('timer_paused_at'),
