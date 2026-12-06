@@ -16,6 +16,7 @@ export default function GameRules({ slug, variant }: { slug: string; variant: 't
           <dt className="text-slate-400">Who</dt><dd>{info.who}</dd>
           <dt className="text-slate-400">Time</dt><dd>{info.time}</dd>
           <dt className="text-slate-400">Win</dt><dd>{info.win}</dd>
+          <dt className="text-slate-400">Points</dt><dd>{info.points}</dd>
         </dl>
       </div>
     )
@@ -35,6 +36,10 @@ export default function GameRules({ slug, variant }: { slug: string; variant: 't
               <p className="mt-[0.5vh] leading-snug">{v}</p>
             </div>
           ))}
+        </div>
+        <div className="mt-[1.5vw] rounded-2xl bg-amber-400/10 px-[1.2vw] py-[1.2vh] text-[1.5vw] ring-1 ring-amber-300/30">
+          <p className="text-[1.2vw] tracking-widest text-amber-300 uppercase">⭐ Points</p>
+          <p className="mt-[0.5vh] leading-snug">{info.points}</p>
         </div>
       </div>
     </div>

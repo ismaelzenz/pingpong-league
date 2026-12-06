@@ -1,19 +1,25 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { useXmasState } from './useXmasState'
 import { ordinal, rankOf } from './PlayerApp'
 import { QuizTV } from './QuizViews'
 import GameRules from './GameRules'
-import { gameMeta, type XmasState } from '@/lib/xmas/types'
+import { xmasSound } from './sound'
+import { useScreenSound } from './useScreenSound'
+import { GAME_INFO, type GameTimer as GameTimerConfig } from '@/lib/xmas/gameInfo'
+import { freezeLeft, gameMeta, timerElapsed, type XmasState, type XmasTeam, type XmasTimer } from '@/lib/xmas/types'
 
 export default function ScreenApp() {
   const { state, offline, clockOffset } = useXmasState(1000)
+  const [soundOn, setSoundOn] = useState(false)
+  useScreenSound(state, clockOffset, soundOn)
 
   return (
     <main className="relative flex h-screen flex-col overflow-hidden px-[4vw] py-[4vh]">
       <Snow />
+      <SoundButton on={soundOn} setOn={setSoundOn} />
       {offline && (
         <p className="absolute top-3 right-4 z-10 rounded bg-red-900/80 px-3 py-1 text-sm">Reconnecting…</p>
       )}
@@ -78,6 +84,10 @@ function Lobby({ state }: { state: XmasState }) {
           </ul>
         </div>
       </div>
+      {/* Required by the music's CC BY 4.0 licence (see public/xmas/music/CREDITS.txt). */}
+      <p className="mt-[1vh] text-right text-[0.9vw] text-slate-500">
+        Music: Kevin MacLeod (incompetech.com), licensed under CC BY 4.0
+      </p>
     </>
   )
 }
@@ -111,6 +121,11 @@ function CurrentGame({ state, clockOffset }: { state: XmasState; clockOffset: nu
   const meta = gameMeta(state, state.currentGameId)
   if (state.quiz && meta) return <QuizTV state={state} quiz={state.quiz} clockOffset={clockOffset} emoji={meta.emoji} name={meta.name} slug={meta.slug} />
   if (!game) return <Leaderboard state={state} />
+  const config = GAME_INFO[game.slug]?.timer
+  if (config && state.timer) {
+    const team = state.teams.find(t => t.id === state.timer!.teamId) ?? null
+    return <GameTimer game={game} team={team} timer={state.timer} config={config} clockOffset={clockOffset} />
+  }
   return (
     <div className="flex flex-1 flex-col items-center justify-center text-center">
       <p className="text-[1.6vw] tracking-[0.3em] text-amber-300 uppercase">Game {idx + 1} of {state.games.length}</p>
@@ -125,6 +140,87 @@ function CurrentGame({ state, clockOffset }: { state: XmasState; clockOffset: nu
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+/**
+ * A physical game's countdown: a 3-2-1, then the clock. Gift wrapping names the team that's up and
+ * can freeze it (penalty: the clock keeps running while they wait); the others are one clock for
+ * everyone. The host can pause any of them.
+ */
+function GameTimer({ game, team, timer, config, clockOffset }: {
+  game: { name: string; emoji: string }; team: XmasTeam | null; timer: XmasTimer; config: GameTimerConfig; clockOffset: number
+}) {
+  const seconds = config.seconds
+  const [now, setNow] = useState(() => Date.now())
+  const ticking = timer.startedAt !== null && timer.pausedAt === null
+  useEffect(() => {
+    if (!ticking) return
+    const id = setInterval(() => setNow(Date.now()), 100)
+    return () => clearInterval(id)
+  }, [ticking])
+  const serverNow = now + clockOffset
+  const elapsed = timerElapsed(timer, serverNow)
+  const ready = elapsed !== null && elapsed < 0 ? Math.ceil(-elapsed / 1000) : null
+  const left = elapsed === null ? seconds : Math.max(0, Math.ceil((seconds * 1000 - elapsed) / 1000))
+  const done = elapsed !== null && left === 0
+  const paused = timer.pausedAt !== null
+  const frozen = !done ? Math.ceil(freezeLeft(timer, serverNow) / 1000) : 0
+  const fraction = elapsed === null || elapsed < 0 ? 1 : Math.max(0, 1 - elapsed / (seconds * 1000))
+  const mmss = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+  const urgent = elapsed !== null && left <= 10
+
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center text-center">
+      {team ? (
+        <>
+          <p className="text-[1.8vw] tracking-[0.3em] text-amber-300 uppercase">{game.emoji} {game.name}</p>
+          <h1
+            className="mt-[2vh] rounded-3xl px-[4vw] py-[2vh] text-[6vw] leading-none font-extrabold shadow-2xl"
+            style={{ background: `linear-gradient(160deg, ${team.color}, ${team.color}88)` }}
+          >
+            {team.name}
+          </h1>
+        </>
+      ) : (
+        <h1 className="flex items-center justify-center gap-[2vw] text-[5vw] leading-none font-extrabold tracking-tight">
+          <span className="text-[6vw]">{game.emoji}</span>{game.name}
+        </h1>
+      )}
+      {ready !== null ? (
+        <>
+          <p className="mt-[4vh] text-[2.4vw] text-slate-300">{paused ? '⏸ Paused' : 'Get ready…'}</p>
+          <p key={ready} className="animate-in text-[18vw] leading-none font-extrabold tabular-nums zoom-in-50 fade-in">{ready}</p>
+        </>
+      ) : done ? (
+        <p className="mt-[6vh] animate-in text-[9vw] leading-none font-extrabold zoom-in-75 fade-in">Hands off! ⏰</p>
+      ) : (
+        <div className="relative mt-[3vh] flex flex-col items-center">
+          <p className={`text-[18vw] leading-none font-extrabold tabular-nums ${paused || frozen ? 'opacity-40' : urgent ? 'animate-pulse text-red-400' : ''}`}>
+            {mmss}
+          </p>
+          <div className="mt-[2vh] h-[2vh] w-[60vw] overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full transition-[width] duration-200 ease-linear"
+              style={{ width: `${fraction * 100}%`, background: urgent ? '#f87171' : team?.color ?? '#fbbf24' }}
+            />
+          </div>
+          <p className="mt-[3vh] text-[2vw] text-slate-300">
+            {elapsed === null ? 'Waiting for the host to start the clock'
+              : paused ? '⏸ Paused: hands off until the clock runs again'
+              : config.hint}
+          </p>
+          {frozen > 0 && (
+            // The freeze sits over the clock, which keeps running underneath (that's the penalty).
+            <div className="absolute inset-x-[-6vw] top-[-2vh] bottom-[6vh] flex animate-in flex-col items-center justify-center rounded-3xl bg-sky-400/25 ring-4 ring-sky-200/70 backdrop-blur-sm zoom-in-90 fade-in">
+              <p className="text-[6vw] leading-none font-extrabold tracking-wide text-sky-100 drop-shadow-lg">❄️ FROZEN ❄️</p>
+              <p key={frozen} className="mt-[1vh] animate-in text-[12vw] leading-none font-extrabold text-white tabular-nums drop-shadow-lg zoom-in-75 fade-in">{frozen}</p>
+              <p className="text-[2vw] text-sky-100">{paused ? 'Paused' : 'Hands off! The clock keeps running'}</p>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -180,6 +276,44 @@ function Final({ state }: { state: XmasState }) {
         {rest.map(t => <span key={t.id}>{ordinal(rankOf(state, t.points))} {t.name} · {t.points}</span>)}
       </div>
     </div>
+  )
+}
+
+/**
+ * Browsers only play sound after a click, so the TV starts silent with a "Sound on" button. Once
+ * on, it shrinks to a faint speaker in the corner. M on the keyboard toggles it too.
+ */
+function SoundButton({ on, setOn }: { on: boolean; setOn: (on: boolean) => void }) {
+  async function toggle() {
+    if (!xmasSound) return
+    if (!on) await xmasSound.unlock()
+    setOn(!on)
+  }
+  const toggleRef = useRef(toggle)
+  useEffect(() => { toggleRef.current = toggle })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey) void toggleRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  return on ? (
+    <button
+      onClick={toggle}
+      title="Sound off (M)"
+      className="absolute bottom-3 left-4 z-20 rounded-full px-3 py-1 text-2xl opacity-30 transition hover:bg-white/10 hover:opacity-100"
+    >
+      🔊
+    </button>
+  ) : (
+    <button
+      onClick={toggle}
+      className="absolute bottom-4 left-4 z-20 animate-pulse rounded-full bg-red-600 px-5 py-2.5 text-lg font-semibold shadow-xl ring-2 ring-white/40 hover:bg-red-500"
+    >
+      🔇 Click for sound
+    </button>
   )
 }
 

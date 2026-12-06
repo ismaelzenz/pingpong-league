@@ -159,7 +159,7 @@ export function QuizTV({ state, quiz, clockOffset, emoji, name, slug }: {
       <div className="flex flex-1 flex-col items-center justify-center gap-[3vh] text-center">
         {q.image && (
           // eslint-disable-next-line @next/next/no-img-element -- local files in /public, any size
-          <img src={q.image} alt="" className="max-h-[38vh] max-w-[60vw] rounded-2xl object-contain shadow-2xl" />
+          <img src={q.image} alt="" onError={hideImage} className="max-h-[38vh] max-w-[60vw] rounded-2xl bg-white object-contain p-[1vw] shadow-2xl" />
         )}
         {q.category && <CategoryBadge category={q.category} size="tv" />}
         <p className={quiz.kind === 'choice' ? 'text-[9vw] leading-none' : 'text-[4.5vw] leading-tight font-bold'}>{q.prompt}</p>
@@ -382,6 +382,9 @@ export function QuizPhone({ state, quiz, clockOffset, refresh }: {
   )
 }
 
+/** A product photo that's missing just disappears instead of showing a broken image. */
+const hideImage = (e: React.SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.display = 'none' }
+
 /** "🎬 Film" / "🎵 Song" above an emoji question. */
 function CategoryBadge({ category, size }: { category: 'film' | 'song'; size: 'tv' | 'phone' }) {
   const label = category === 'film' ? '🎬 Film' : '🎵 Song'
@@ -459,6 +462,10 @@ function PricePad({ quiz, onDone, header, timeUp, footer }: {
     <div>
       {header}
       <form onSubmit={e => { e.preventDefault(); send() }} className="rounded-2xl bg-white/5 p-5 ring-1 ring-white/10">
+        {quiz.question!.image && (
+          // eslint-disable-next-line @next/next/no-img-element -- local files in /public, any size
+          <img src={quiz.question!.image} alt="" onError={hideImage} className="mx-auto mb-3 max-h-40 rounded-xl bg-white object-contain p-2" />
+        )}
         <p className="mb-3 text-lg font-semibold">{quiz.question!.prompt}</p>
         <div className="flex items-center gap-2">
           <span className="text-2xl font-bold">{quiz.currency}</span>

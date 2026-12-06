@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { postJson, useXmasState } from './useXmasState'
 import HostTabs from './HostTabs'
-import { NAME_MAX, pointsForPlace, type Phase, type XmasGame, type XmasState } from '@/lib/xmas/types'
+import { freezeLeft, NAME_MAX, pointsForPlace, timerElapsed, type Phase, type XmasGame, type XmasState } from '@/lib/xmas/types'
 import { topTied } from '@/lib/xmas/scoring'
+import { GAME_INFO } from '@/lib/xmas/gameInfo'
 
 type Act = (body: Record<string, unknown>) => Promise<boolean>
 
 export default function HostPanel() {
-  const { state, offline, refresh } = useXmasState(1500)
+  const { state, offline, refresh, clockOffset } = useXmasState(1500)
   const [error, setError] = useState<string | null>(null)
 
   const act: Act = async body => {
@@ -54,7 +55,7 @@ export default function HostPanel() {
       <TeamsCard state={state} act={act} />
       <GamesCard state={state} act={act} />
       <ResetCard act={act} />
-      <SlideBar state={state} act={act} />
+      <SlideBar state={state} act={act} clockOffset={clockOffset} />
     </main>
   )
 }
@@ -398,7 +399,7 @@ const slideBody = (s: Slide) =>
  * first steps the quiz (start, reveal, next question, finish) and only then moves on. Arrow keys,
  * Space and PageUp/PageDown (presentation clickers) work too.
  */
-function SlideBar({ state, act }: { state: XmasState; act: Act }) {
+function SlideBar({ state, act, clockOffset }: { state: XmasState; act: Act; clockOffset: number }) {
   const slides = buildSlides(state)
   const idx = currentSlide(state, slides)
   const here = idx >= 0 ? slides[idx] : null
@@ -447,9 +448,15 @@ function SlideBar({ state, act }: { state: XmasState; act: Act }) {
 
   return (
     <div className="sticky bottom-3 z-20 rounded-2xl bg-slate-950/95 p-3 shadow-2xl ring-1 ring-amber-400/40 backdrop-blur">
-      <div className="mb-2 flex items-baseline justify-between gap-2 text-xs text-slate-400">
-        <span>On the TV · {idx >= 0 ? `${idx + 1} / ${slides.length}` : 'off the running order'}</span>
-        <span>← → or a clicker</span>
+      <div className="mb-2 flex items-center justify-between gap-2 text-xs text-slate-400">
+        <span>On the TV · {idx >= 0 ? `${idx + 1} / ${slides.length}` : 'off the running order'} · ← → or a clicker</span>
+        <button
+          onClick={() => act({ action: 'setMusicPaused', paused: !state.musicPaused })}
+          className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition ${state.musicPaused ? 'bg-amber-500 text-slate-950 ring-amber-300' : 'bg-white/5 text-slate-300 ring-white/15 hover:bg-white/15'}`}
+          title="Background music on the TV. Sound effects keep playing."
+        >
+          {state.musicPaused ? '▶ Resume music' : '⏸ Pause music'}
+        </button>
       </div>
       <p className="truncate text-lg font-semibold">{here ? slideLabel(state, here) : 'Something outside the running order'}</p>
       {quiz && <p className="mt-0.5 text-sm text-amber-200">{quizStep(quiz).status}</p>}
@@ -461,6 +468,9 @@ function SlideBar({ state, act }: { state: XmasState; act: Act }) {
         </p>
       )}
       <div className="mb-3" />
+      {here?.kind === 'game' && state.phase === 'game' && state.currentGameId === here.gameId && (
+        <TimerControls state={state} act={act} clockOffset={clockOffset} gameId={here.gameId} />
+      )}
       <div className="flex gap-2">
         <button onClick={goPrev} disabled={busy || !prevSlide} className={`${btnQuiet} h-12 px-4 text-base`}>
           ◀ Back
@@ -469,6 +479,88 @@ function SlideBar({ state, act }: { state: XmasState; act: Act }) {
           <span className="block truncate">{idx < 0 ? 'Start from the lobby' : nextLabel ? `${step ? '' : 'Next: '}${nextLabel} ▶` : 'End of the day 🎉'}</span>
         </button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * A physical game's countdown on the TV. Gift wrapping is per team: pick the team to start its 3-2-1
+ * and minute, and Freeze it as a penalty (the clock keeps running). The others have one Start for
+ * everyone. All have Pause/Resume, Restart (fresh 3-2-1) and Stop (the TV goes back to the rules).
+ */
+function TimerControls({ state, act, clockOffset, gameId }: { state: XmasState; act: Act; clockOffset: number; gameId: number }) {
+  const game = state.games.find(g => g.id === gameId)
+  const config = game ? GAME_INFO[game.slug]?.timer : undefined
+  const seconds = config?.seconds
+  const timer = state.timer
+  const ticking = !!timer?.startedAt && !timer.pausedAt
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!ticking) return
+    const id = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(id)
+  }, [ticking])
+  if (!config || !seconds) return null
+
+  const team = state.teams.find(t => t.id === timer?.teamId)
+  const serverNow = now + clockOffset
+  const elapsed = timerElapsed(timer, serverNow)
+  const running = elapsed !== null && elapsed < seconds * 1000
+  const frozen = Math.ceil(freezeLeft(timer, serverNow) / 1000)
+  const paused = !!timer?.pausedAt
+  const who = team?.name ?? 'Clock'
+  const status = elapsed === null ? (config.perTeam ? `Timer: pick the team that goes first (${seconds} s each)` : `Timer: ${seconds} s, ready when you are`)
+    : !running ? `${who}: time’s up`
+    : `${who}: ${elapsed < 0 ? 'get ready…' : `${Math.ceil((seconds * 1000 - elapsed) / 1000)} s left`}`
+      + `${paused ? ' · ⏸ paused' : ''}${frozen > 0 ? ` · ❄️ frozen ${frozen} s` : ''}`
+  const ordered = [...state.teams].sort((a, b) => a.id - b.id)
+
+  return (
+    <div className="mb-3 rounded-xl bg-white/5 p-2 ring-1 ring-white/10">
+      <p className="mb-2 text-sm text-amber-200">⏱️ {status}</p>
+      {config.perTeam ? <div className="flex flex-wrap gap-2">
+        {ordered.map(t => (
+          <button
+            key={t.id}
+            onClick={() => {
+              if (running && t.id !== team?.id && !confirm(`${team?.name}’s clock is still running. Start ${t.name} instead?`)) return
+              if (t.id === team?.id && elapsed !== null) return
+              void act({ action: 'timerStart', teamId: t.id })
+            }}
+            className={`${btn} text-white`}
+            style={{ background: t.id === team?.id ? t.color : `${t.color}55` }}
+            title={t.id === team?.id && elapsed !== null ? 'Already up: use Restart to start again' : `Start ${t.name}’s minute`}
+          >
+            ▶ {t.name}
+          </button>
+        ))}
+      </div> : elapsed === null && (
+        <button onClick={() => act({ action: 'timerStart', teamId: null })} className={btnPrimary}>▶ Start the clock</button>
+      )}
+      {elapsed !== null && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {running && (paused
+            ? <button onClick={() => act({ action: 'timerResume' })} className={`${btn} bg-green-600 hover:bg-green-500`}>▶ Resume</button>
+            : <button onClick={() => act({ action: 'timerPause' })} className={btnQuiet}>⏸ Pause</button>)}
+          {running && config.freeze && (
+            <button
+              onClick={() => act({ action: 'timerFreeze' })}
+              disabled={paused || elapsed < 0}
+              className={`${btn} bg-sky-600 hover:bg-sky-500`}
+              title="Second hand used: the team freezes for 7 seconds, the clock keeps running. Press again to add 7 more."
+            >
+              ❄️ Freeze 7 s
+            </button>
+          )}
+          <button
+            onClick={() => { if (!running || confirm(`Restart ${team ? `${team.name}’s` : 'the'} clock from the beginning?`)) void act({ action: 'timerStart', teamId: team?.id ?? null }) }}
+            className={btnQuiet}
+          >
+            ↺ Restart
+          </button>
+          <button onClick={() => act({ action: 'timerReset' })} className={btnQuiet}>■ Stop</button>
+        </div>
+      )}
     </div>
   )
 }

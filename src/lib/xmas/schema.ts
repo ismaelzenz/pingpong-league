@@ -58,6 +58,16 @@ export const xmasState = sqliteTable('xmas_state', {
    * tabs; other admins just play. Claimed by the first admin to open /xmas/host.
    */
   hostUserId: integer('host_user_id'),
+  /** Host pressed "Pause music": the TV keeps its sound effects but stops the background music. */
+  musicPaused: integer('music_paused', { mode: 'boolean' }).notNull().default(false),
+  /** Physical-game countdown: the team that's up (gift wrapping), or null for everyone at once. */
+  timerTeamId: integer('timer_team_id'),
+  /** Epoch ms the team's minute starts (a 3-2-1 after Start is pressed); null = not started. */
+  timerStartedAt: integer('timer_started_at'),
+  /** Epoch ms the host paused the clock; null = running. Resuming shifts startedAt forward. */
+  timerPausedAt: integer('timer_paused_at'),
+  /** Epoch ms a freeze penalty ends (the clock keeps running meanwhile); null = none. */
+  timerFreezeUntil: integer('timer_freeze_until'),
 })
 
 export const xmasAnswers = sqliteTable('xmas_answers', {

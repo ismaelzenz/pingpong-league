@@ -16,6 +16,9 @@ export const NAME_MAX = 24
 export const TIEBREAK_SLUG = 'tie-breaker'
 
 /** Quiz questions open this long after the host presses Start/Next: the 3-2-1 on every screen. */
+/** A freeze penalty in a timed physical game (gift wrapping: using your second hand). */
+export const FREEZE_MS = 7000
+
 export const READY_MS = 3000
 
 export type XmasPlayer = { id: number; name: string; teamId: number | null }
@@ -108,6 +111,15 @@ export type XmasState = {
   hostPlayerId: number | null
   /** True when this browser is the event's host (shows the Play / Host / TV tabs). */
   viewerIsHost: boolean
+  /** The host paused the TV's background music (sound effects still play). */
+  musicPaused: boolean
+  /**
+   * Countdown for a physical game: per team (gift wrapping) or for everyone (snowball toss, glove
+   * challenge). Null when no clock is running.
+   */
+  timer: XmasTimer | null
+  /** The server's clock when this state was made, so countdowns agree across devices. */
+  serverNow: number
   /**
    * The tie-breaker: which teams are level at the top on the seven games (`contenders`), whether
    * one is needed, and whether it has been played. Null if the tie-breaker game doesn't exist.
@@ -120,4 +132,28 @@ export type XmasState = {
     /** False until the tie-breaker has questions in content.ts; until then it's left out. */
     ready: boolean
   } | null
+}
+
+/** Countdown for a physical game. Times are epoch ms. */
+export type XmasTimer = {
+  /** The team that's up (gift wrapping), or null for one clock for everyone. */
+  teamId: number | null
+  /** When the team's time starts (after the 3-2-1); null = team picked, clock not started. */
+  startedAt: number | null
+  /** When the host paused the clock; null = running. */
+  pausedAt: number | null
+  /** When the current freeze penalty ends; null = none. */
+  freezeUntil: number | null
+}
+
+/** Ms the clock has run (negative during the 3-2-1), or null if it hasn't been started. */
+export function timerElapsed(t: XmasTimer | null, serverNow: number): number | null {
+  if (!t?.startedAt) return null
+  return (t.pausedAt ?? serverNow) - t.startedAt
+}
+
+/** Ms of freeze penalty still to go (paused while the clock is paused). */
+export function freezeLeft(t: XmasTimer | null, serverNow: number): number {
+  if (!t?.freezeUntil) return 0
+  return Math.max(0, t.freezeUntil - (t.pausedAt ?? serverNow))
 }

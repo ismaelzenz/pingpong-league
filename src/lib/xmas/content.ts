@@ -150,10 +150,26 @@ export const QUIZZES: Record<string, Quiz> = {
     kind: 'price',
     seconds: 25,
     currency: '€',
-    // SAMPLE items with made-up prices. Replace with the real set.
+    // Albert Heijn products, prices checked on ah.nl (December 2026). Photos go in public/xmas/prices/.
     questions: [
-      { id: 'price-sample-1', prompt: 'Box of chocolates (sample)', price: 7.49 },
-      { id: 'price-sample-2', prompt: 'Christmas jumper (sample)', price: 24.99 },
+      {
+        id: 'price-glashanger-boeken',
+        prompt: 'AH Excellent glass ornament: books',
+        image: '/xmas/prices/glashanger-boeken.webp',
+        price: 3.99,
+      },
+      {
+        id: 'price-kitkat-kerstman',
+        prompt: 'KitKat milk chocolate Santa (5-pack)',
+        image: '/xmas/prices/kitkat-kerstman.webp',
+        price: 4.65,
+      },
+      {
+        id: 'price-lindt-lindor-bottle',
+        prompt: 'Lindt Lindor bottle (324 g)',
+        image: '/xmas/prices/lindt-lindor-bottle.webp',
+        price: 18.99,
+      },
     ],
   },
 }

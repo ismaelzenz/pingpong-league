@@ -7,7 +7,7 @@ import { xmasAnswers, xmasGames, xmasPlayers, xmasResults, xmasState, xmasTeams 
 import { eligibleCounts, getQuiz, loadAnswers, questionIds, revealedCount, roundTotals } from '@/lib/xmas/quiz'
 import { placesFromTotals, tiebreakContenders, topTied } from '@/lib/xmas/scoring'
 import { getStateRow, isEventHost, PLAYER_COOKIE, PLAYER_COOKIE_OPTS } from '@/lib/xmas/state'
-import { NAME_MAX, PHASES, READY_MS, TEAM_COLORS, TIEBREAK_SLUG, pointsForPlace, type Phase } from '@/lib/xmas/types'
+import { FREEZE_MS, NAME_MAX, PHASES, READY_MS, TEAM_COLORS, TIEBREAK_SLUG, pointsForPlace, type Phase } from '@/lib/xmas/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -100,6 +100,60 @@ export async function POST(req: NextRequest) {
       return res
     }
 
+    case 'setMusicPaused': {
+      if (typeof body.paused !== 'boolean') return bad('paused must be true or false')
+      await db.update(xmasState).set({ musicPaused: body.paused }).where(eq(xmasState.id, 1))
+      break
+    }
+
+    case 'timerStart': {
+      // A physical game's countdown starts after a 3-2-1: for one team (teamId) or everyone (null).
+      // Also how Restart works: the same again, from a fresh 3-2-1.
+      let teamId: number | null = null
+      if (body.teamId !== null && body.teamId !== undefined) {
+        if (!isId(body.teamId)) return bad('teamId must be a team or null')
+        const team = await db.select().from(xmasTeams).where(eq(xmasTeams.id, body.teamId)).get()
+        if (!team) return bad('Unknown team')
+        teamId = team.id
+      }
+      await setQuestion({ ...NO_TIMER, timerTeamId: teamId, timerStartedAt: Date.now() + READY_MS })
+      break
+    }
+
+    case 'timerPause': {
+      const st = await getStateRow()
+      if (!st?.timerStartedAt || st.timerPausedAt) return bad('The clock isn’t running')
+      await setQuestion({ timerPausedAt: Date.now() })
+      break
+    }
+
+    case 'timerResume': {
+      const st = await getStateRow()
+      if (!st?.timerStartedAt || !st.timerPausedAt) return bad('The clock isn’t paused')
+      // Shift everything forward by the pause, so the clock carries on where it stopped.
+      const shift = Date.now() - st.timerPausedAt
+      await setQuestion({
+        timerStartedAt: st.timerStartedAt + shift,
+        timerFreezeUntil: st.timerFreezeUntil === null ? null : st.timerFreezeUntil + shift,
+        timerPausedAt: null,
+      })
+      break
+    }
+
+    case 'timerFreeze': {
+      // Penalty: the team stops for FREEZE_MS while the clock keeps running. Stacks if pressed again.
+      const st = await getStateRow()
+      const now = Date.now()
+      if (!st?.timerStartedAt || st.timerPausedAt || now < st.timerStartedAt) return bad('Start the clock first')
+      await setQuestion({ timerFreezeUntil: Math.max(st.timerFreezeUntil ?? now, now) + FREEZE_MS })
+      break
+    }
+
+    case 'timerReset': {
+      await setQuestion(NO_TIMER)
+      break
+    }
+
     case 'setPhase': {
       const phase = body.phase as Phase
       if (!PHASES.includes(phase)) return bad('Unknown phase')
@@ -121,6 +175,8 @@ export async function POST(req: NextRequest) {
           currentGameId: gameId,
           updatedAt: new Date().toISOString(),
           ...(sameGame ? {} : NO_QUESTION),
+          // A game's countdown belongs to the screen it was started on.
+          ...NO_TIMER,
         })
         .where(eq(xmasState.id, 1))
       break
@@ -211,7 +267,7 @@ export async function POST(req: NextRequest) {
         await db.insert(xmasPlayers).values(MOCK_PLAYERS.map(name => ({ name, token: crypto.randomUUID() })))
       }
       await db.update(xmasState)
-        .set({ phase: 'lobby', currentGameId: null, hostPlayerId: null, updatedAt: new Date().toISOString(), ...NO_QUESTION })
+        .set({ phase: 'lobby', currentGameId: null, hostPlayerId: null, updatedAt: new Date().toISOString(), ...NO_QUESTION, ...NO_TIMER })
         .where(eq(xmasState.id, 1))
       break
     }
@@ -227,6 +283,7 @@ export async function POST(req: NextRequest) {
 const MOCK_PLAYERS = ['Rudolph', 'Dasher', 'Dancer', 'Prancer', 'Vixen', 'Comet', 'Cupid', 'Donner', 'Blitzen', 'Frosty']
 
 const NO_QUESTION = { questionIndex: null, questionStage: null, questionStartedAt: null, revealAt: null }
+const NO_TIMER = { timerTeamId: null, timerStartedAt: null, timerPausedAt: null, timerFreezeUntil: null }
 
 async function setQuestion(fields: Partial<typeof xmasState.$inferInsert>) {
   await db.update(xmasState).set({ ...fields, updatedAt: new Date().toISOString() }).where(eq(xmasState.id, 1))

@@ -24,7 +24,7 @@ export function useXmasState(intervalMs = 1500) {
       const res = await fetch('/api/xmas/state', { cache: 'no-store' })
       if (!res.ok) throw new Error(String(res.status))
       const data: XmasState = await res.json()
-      if (data.quiz) setClockOffset(data.quiz.serverNow - Date.now())
+      setClockOffset(data.serverNow - Date.now())
       setState(data)
       setOffline(false)
       // An automatic reveal is coming: fetch again right when it's due, so the answer appears on

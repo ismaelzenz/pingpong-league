@@ -90,6 +90,17 @@ export async function getXmasState(): Promise<XmasState> {
     me: me ? { id: me.id, name: me.name, teamId: me.teamId } : null,
     hostPlayerId: players.some(p => p.id === hostPlayerId) ? hostPlayerId : null,
     viewerIsHost: isEventHost(session, state),
+    musicPaused: state?.musicPaused ?? false,
+    // A clock is on once started; a team clock whose team was deleted is dropped.
+    timer: state?.timerStartedAt && (state.timerTeamId === null || teams.some(t => t.id === state.timerTeamId))
+      ? {
+          teamId: state.timerTeamId,
+          startedAt: state.timerStartedAt ?? null,
+          pausedAt: state.timerPausedAt ?? null,
+          freezeUntil: state.timerFreezeUntil ?? null,
+        }
+      : null,
+    serverNow: Date.now(),
     tiebreak: tbGame ? {
       gameId: tbGame.id,
       contenders,

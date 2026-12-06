@@ -81,7 +81,12 @@ async function main() {
       question_started_at INTEGER,
       host_player_id INTEGER,
       host_user_id INTEGER,
-      reveal_at INTEGER
+      reveal_at INTEGER,
+      music_paused INTEGER NOT NULL DEFAULT 0,
+      timer_team_id INTEGER,
+      timer_started_at INTEGER,
+      timer_paused_at INTEGER,
+      timer_freeze_until INTEGER
     );
     INSERT OR IGNORE INTO xmas_state (id) VALUES (1);
 
@@ -99,7 +104,7 @@ async function main() {
 
     INSERT OR IGNORE INTO xmas_games (slug, name, emoji, kind, sort) VALUES
       ('snowball-toss',   'Snowball Toss',             '☃️', 'physical', 1),
-      ('gift-wrap-relay', 'Gift Wrapping Relay',       '🎁', 'physical', 2),
+      ('gift-wrap-relay', 'One-Hand Gift Wrap',        '🎁', 'physical', 2),
       ('emoji-quiz',      'Christmas Emoji Quiz',      '🎄', 'app',      3),
       ('memory-tray',     'Christmas Memory Tray',     '🧠', 'app',      4),
       ('glove-challenge', 'Christmas Glove Challenge', '🧤', 'physical', 5),
@@ -119,7 +124,8 @@ async function main() {
 
   // State columns added after the table was first created.
   for (const col of ['question_index INTEGER', 'question_stage TEXT', 'question_started_at INTEGER',
-    'host_player_id INTEGER', 'host_user_id INTEGER', 'reveal_at INTEGER']) {
+    'host_player_id INTEGER', 'host_user_id INTEGER', 'reveal_at INTEGER', 'music_paused INTEGER NOT NULL DEFAULT 0',
+    'timer_team_id INTEGER', 'timer_started_at INTEGER', 'timer_paused_at INTEGER', 'timer_freeze_until INTEGER']) {
     try { await db.execute(`ALTER TABLE xmas_state ADD COLUMN ${col}`) } catch { /* already there */ }
   }
 
@@ -137,6 +143,9 @@ async function main() {
       { sql: 'DELETE FROM xmas_games WHERE slug = ?', args: [slug] },
     ])
   }
+
+  // Renamed games (the slug stays, so results and the TV state keep pointing at them).
+  await db.execute({ sql: 'UPDATE xmas_games SET name = ? WHERE slug = ?', args: ['One-Hand Gift Wrap', 'gift-wrap-relay'] })
 
   const games = (await db.execute('SELECT slug FROM xmas_games ORDER BY sort')).rows.map(r => String(r.slug))
   console.log(`Christmas tables ready. Games: ${games.join(', ')}`)
