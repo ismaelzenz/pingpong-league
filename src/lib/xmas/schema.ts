@@ -36,6 +36,13 @@ export const xmasResults = sqliteTable('xmas_results', {
   points: integer('points').notNull(),
 }, t => [primaryKey({ columns: [t.gameId, t.teamId] })])
 
+/** A team's time in a per-team timed game (gift wrapping, glove challenge), saved on Stop. */
+export const xmasTimes = sqliteTable('xmas_times', {
+  gameId: integer('game_id').notNull(),
+  teamId: integer('team_id').notNull(),
+  ms: integer('ms').notNull(),
+}, t => [primaryKey({ columns: [t.gameId, t.teamId] })])
+
 export const xmasState = sqliteTable('xmas_state', {
   id: integer('id').primaryKey(),
   phase: text('phase').notNull(),
@@ -68,6 +75,8 @@ export const xmasState = sqliteTable('xmas_state', {
   timerPausedAt: integer('timer_paused_at'),
   /** Epoch ms a freeze penalty ends (the clock keeps running meanwhile); null = none. */
   timerFreezeUntil: integer('timer_freeze_until'),
+  /** Epoch ms the freeze starts: on a whole second of the clock, just after the press. */
+  timerFreezeFrom: integer('timer_freeze_from'),
 })
 
 export const xmasAnswers = sqliteTable('xmas_answers', {

@@ -10,7 +10,7 @@ import FitToScreen from './FitToScreen'
 import { xmasSound } from './sound'
 import { useScreenSound } from './useScreenSound'
 import { GAME_INFO, type GameTimer as GameTimerConfig } from '@/lib/xmas/gameInfo'
-import { countdownStep, freezeLeft, gameMeta, timerElapsed, type XmasState, type XmasTeam, type XmasTimer } from '@/lib/xmas/types'
+import { countdownStep, formatTime, freezeLeft, gameMeta, timerElapsed, type XmasState, type XmasTeam, type XmasTimer } from '@/lib/xmas/types'
 
 export default function ScreenApp() {
   const { state, offline, clockOffset } = useXmasState(1000)
@@ -134,13 +134,30 @@ function CurrentGame({ state, clockOffset }: { state: XmasState; clockOffset: nu
         <span className="text-[7vw]">{game.emoji}</span>{game.name}
       </h1>
       <div className="mt-[3vh] w-full"><GameRules slug={game.slug} variant="tv" /></div>
-      <div className="mt-[4vh] flex gap-[2vw]">
-        {state.teams.map(t => (
-          <div key={t.id} className="rounded-2xl px-[2vw] py-[1.5vh] text-[1.8vw] ring-1 ring-white/15" style={{ background: `${t.color}66` }}>
-            <span className="font-semibold">{t.name}</span> <span className="tabular-nums text-white/80">· {t.points}</span>
-          </div>
-        ))}
-      </div>
+      {config?.perTeam ? (
+        // Per-team timed games: each team's time once they've played (saved when the host stops it).
+        <div className="mt-[4vh] flex flex-wrap justify-center gap-[2vw]">
+          {[...state.teams].sort((a, b) => a.id - b.id).map(t => {
+            const time = game.times.find(x => x.teamId === t.id)
+            return (
+              <div key={t.id} className="min-w-[14vw] rounded-2xl px-[2vw] py-[1.5vh] ring-1 ring-white/15" style={{ background: `${t.color}${time ? 'aa' : '44'}` }}>
+                <p className="text-[1.8vw] font-semibold">{t.name}</p>
+                <p className={`text-[3vw] leading-tight font-extrabold tabular-nums ${time ? '' : 'text-white/40'}`}>
+                  {time ? `⏱️ ${formatTime(time.ms)}` : 'to play'}
+                </p>
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="mt-[4vh] flex gap-[2vw]">
+          {state.teams.map(t => (
+            <div key={t.id} className="rounded-2xl px-[2vw] py-[1.5vh] text-[1.8vw] ring-1 ring-white/15" style={{ background: `${t.color}66` }}>
+              <span className="font-semibold">{t.name}</span> <span className="tabular-nums text-white/80">· {t.points}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </FitToScreen>
   )
 }
@@ -237,7 +254,10 @@ function Leaderboard({ state }: { state: XmasState }) {
           touch with bottom padding, which reads as centred to the eye). */}
       <div className="flex min-h-0 flex-1 items-center pb-[6vh]">
         <ol className="mx-auto w-full max-w-[80vw] space-y-[3.5vh]">
-          {state.teams.map(t => (
+          {state.teams.map(t => {
+            // The leaderboard after a game: what each team won in that game, next to its total.
+            const gain = after && after.results.length > 0 ? (after.results.find(r => r.teamId === t.id)?.points ?? 0) : null
+            return (
             <li key={t.id} className="flex items-center gap-[2vw]">
               <span className="w-[6vw] text-right text-[2.8vw] font-bold text-slate-300">{ordinal(rankOf(state, t.points))}</span>
               <div className="relative h-[11vh] flex-1 overflow-hidden rounded-2xl bg-white/5 ring-1 ring-white/10">
@@ -248,8 +268,17 @@ function Leaderboard({ state }: { state: XmasState }) {
                 <span className="absolute inset-y-0 left-[1.5vw] flex items-center text-[2.8vw] font-bold drop-shadow">{t.name}</span>
               </div>
               <span className="w-[7vw] text-[3.4vw] font-extrabold tabular-nums">{t.points}</span>
+              {gain !== null && (
+                <span
+                  className={`w-[8vw] animate-in rounded-full py-[0.6vh] text-center text-[2.4vw] font-extrabold tabular-nums zoom-in-50 fade-in ${gain > 0 ? 'bg-green-500/25 text-green-300 ring-2 ring-green-400/50' : 'bg-white/5 text-slate-400'}`}
+                  title={`Won in ${after!.name}`}
+                >
+                  +{gain}
+                </span>
+              )}
             </li>
-          ))}
+            )
+          })}
         </ol>
       </div>
     </>

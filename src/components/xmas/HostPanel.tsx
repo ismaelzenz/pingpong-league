@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { postJson, useXmasState } from './useXmasState'
 import HostTabs from './HostTabs'
-import { freezeLeft, NAME_MAX, pointsForPlace, timerElapsed, type Phase, type XmasGame, type XmasState } from '@/lib/xmas/types'
+import { formatTime, freezeLeft, NAME_MAX, pointsForPlace, timerElapsed, type Phase, type XmasGame, type XmasState } from '@/lib/xmas/types'
 import { topTied } from '@/lib/xmas/scoring'
 import { GAME_INFO } from '@/lib/xmas/gameInfo'
 
@@ -512,7 +512,7 @@ function TimerControls({ state, act, clockOffset, gameId }: { state: XmasState; 
   const status = elapsed === null ? (config.perTeam ? `Timer: pick the team that goes first (${seconds} s each)` : `Timer: ${seconds} s, ready when you are`)
     : !running ? `${who}: time’s up`
     : `${who}: ${elapsed < 0 ? 'get ready…' : `${Math.ceil((seconds * 1000 - elapsed) / 1000)} s left`}`
-      + `${paused ? ' · ⏸ paused' : ''}${frozen > 0 ? ` · ❄️ frozen ${frozen} s` : ''}`
+      + `${paused ? ' · ⏸ paused' : ''}${frozen > 0 ? ` · ❄️ frozen ${frozen} s` : timer?.freezeFrom && (timer.pausedAt ?? serverNow) < timer.freezeFrom ? ' · ❄️ freeze starting…' : ''}`
   const ordered = [...state.teams].sort((a, b) => a.id - b.id)
 
   return (
@@ -558,8 +558,31 @@ function TimerControls({ state, act, clockOffset, gameId }: { state: XmasState; 
           >
             ↺ Restart
           </button>
-          <button onClick={() => act({ action: 'timerReset' })} className={btnQuiet}>■ Stop</button>
+          <button
+            onClick={() => act({ action: 'timerStop' })}
+            className={team ? `${btn} bg-amber-500 text-slate-950 hover:bg-amber-400` : btnQuiet}
+            title={team ? `${team.name} finished: save their time and show it on the TV` : 'Stop the clock'}
+          >
+            {team ? `■ Stop & save ${team.name}’s time` : '■ Stop'}
+          </button>
         </div>
+      )}
+      {config.perTeam && game && game.times.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-2 text-sm">
+          {ordered.filter(t => game.times.some(x => x.teamId === t.id)).map(t => (
+            <li key={t.id} className="flex items-center gap-1.5 rounded-lg px-2 py-1" style={{ background: `${t.color}44` }}>
+              <span className="font-medium">{t.name}</span>
+              <span className="tabular-nums">{formatTime(game.times.find(x => x.teamId === t.id)!.ms)}</span>
+              <button
+                onClick={() => { if (confirm(`Clear ${t.name}’s time?`)) void act({ action: 'clearTime', gameId: game.id, teamId: t.id }) }}
+                className="ml-1 text-slate-300 hover:text-white"
+                aria-label={`Clear ${t.name}’s time`}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )

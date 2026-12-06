@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import { asc, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { xmasGames, xmasPlayers, xmasResults, xmasState, xmasTeams } from './schema'
+import { xmasGames, xmasPlayers, xmasResults, xmasState, xmasTeams, xmasTimes } from './schema'
 import { getSession } from '@/lib/auth/session'
 import { correctAnswer, eligibleCounts, getQuiz, loadAnswers, memoryPool, revealedCount, roundTotals, scoreQuestion, studying } from './quiz'
 import { tiebreakContenders } from './scoring'
@@ -39,13 +39,14 @@ export function isEventHost(
 
 /** Everything the phones, the TV and the host panel render from. Polled every couple of seconds. */
 export async function getXmasState(): Promise<XmasState> {
-  const [state, players, teams, games, results, me, session] = await Promise.all([
+  const [state, players, teams, games, results, times, me, session] = await Promise.all([
     getStateRow(),
     db.select({ id: xmasPlayers.id, name: xmasPlayers.name, teamId: xmasPlayers.teamId })
       .from(xmasPlayers).orderBy(asc(xmasPlayers.joinedAt), asc(xmasPlayers.id)),
     db.select().from(xmasTeams).orderBy(asc(xmasTeams.id)),
     db.select().from(xmasGames).orderBy(asc(xmasGames.sort)),
     db.select().from(xmasResults),
+    db.select().from(xmasTimes),
     getCurrentPlayer(),
     getSession(),
   ])
@@ -86,6 +87,7 @@ export async function getXmasState(): Promise<XmasState> {
       results: results
         .filter(r => r.gameId === g.id)
         .map(r => ({ teamId: r.teamId, place: r.place, points: r.points })),
+      times: times.filter(t => t.gameId === g.id).map(t => ({ teamId: t.teamId, ms: t.ms })),
     })),
     me: me ? { id: me.id, name: me.name, teamId: me.teamId } : null,
     hostPlayerId: players.some(p => p.id === hostPlayerId) ? hostPlayerId : null,
@@ -97,6 +99,7 @@ export async function getXmasState(): Promise<XmasState> {
           teamId: state.timerTeamId,
           startedAt: state.timerStartedAt ?? null,
           pausedAt: state.timerPausedAt ?? null,
+          freezeFrom: state.timerFreezeFrom ?? null,
           freezeUntil: state.timerFreezeUntil ?? null,
         }
       : null,

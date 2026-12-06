@@ -86,7 +86,8 @@ async function main() {
       timer_team_id INTEGER,
       timer_started_at INTEGER,
       timer_paused_at INTEGER,
-      timer_freeze_until INTEGER
+      timer_freeze_until INTEGER,
+      timer_freeze_from INTEGER
     );
     INSERT OR IGNORE INTO xmas_state (id) VALUES (1);
 
@@ -100,6 +101,14 @@ async function main() {
       elapsed_ms INTEGER NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (question_id, player_id)
+    );
+
+    -- Each team's time in a per-team timed game, recorded when the host presses Stop.
+    CREATE TABLE IF NOT EXISTS xmas_times (
+      game_id INTEGER NOT NULL REFERENCES xmas_games(id),
+      team_id INTEGER NOT NULL REFERENCES xmas_teams(id) ON DELETE CASCADE,
+      ms INTEGER NOT NULL,
+      PRIMARY KEY (game_id, team_id)
     );
 
     INSERT OR IGNORE INTO xmas_games (slug, name, emoji, kind, sort) VALUES
@@ -125,7 +134,7 @@ async function main() {
   // State columns added after the table was first created.
   for (const col of ['question_index INTEGER', 'question_stage TEXT', 'question_started_at INTEGER',
     'host_player_id INTEGER', 'host_user_id INTEGER', 'reveal_at INTEGER', 'music_paused INTEGER NOT NULL DEFAULT 0',
-    'timer_team_id INTEGER', 'timer_started_at INTEGER', 'timer_paused_at INTEGER', 'timer_freeze_until INTEGER']) {
+    'timer_team_id INTEGER', 'timer_started_at INTEGER', 'timer_paused_at INTEGER', 'timer_freeze_until INTEGER', 'timer_freeze_from INTEGER']) {
     try { await db.execute(`ALTER TABLE xmas_state ADD COLUMN ${col}`) } catch { /* already there */ }
   }
 

@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { requireAdmin } from '@/lib/auth/api'
 import { readJson } from '@/lib/http'
-import { xmasAnswers, xmasGames, xmasPlayers, xmasResults, xmasState, xmasTeams } from '@/lib/xmas/schema'
+import { xmasAnswers, xmasGames, xmasPlayers, xmasResults, xmasState, xmasTeams, xmasTimes } from '@/lib/xmas/schema'
+import { GAME_INFO } from '@/lib/xmas/gameInfo'
 import { eligibleCounts, getQuiz, loadAnswers, questionIds, revealedCount, roundTotals } from '@/lib/xmas/quiz'
 import { placesFromTotals, tiebreakContenders, topTied } from '@/lib/xmas/scoring'
 import { getStateRow, isEventHost, PLAYER_COOKIE, PLAYER_COOKIE_OPTS } from '@/lib/xmas/state'
@@ -54,6 +55,7 @@ export async function POST(req: NextRequest) {
       if (!isId(body.teamId)) return bad('teamId required')
       await db.update(xmasPlayers).set({ teamId: null }).where(eq(xmasPlayers.teamId, body.teamId))
       await db.delete(xmasResults).where(eq(xmasResults.teamId, body.teamId))
+      await db.delete(xmasTimes).where(eq(xmasTimes.teamId, body.teamId))
       await db.delete(xmasAnswers).where(eq(xmasAnswers.teamId, body.teamId))
       await db.delete(xmasTeams).where(eq(xmasTeams.id, body.teamId))
       break
@@ -135,22 +137,50 @@ export async function POST(req: NextRequest) {
       await setQuestion({
         timerStartedAt: st.timerStartedAt + shift,
         timerFreezeUntil: st.timerFreezeUntil === null ? null : st.timerFreezeUntil + shift,
+        timerFreezeFrom: st.timerFreezeFrom === null ? null : st.timerFreezeFrom + shift,
         timerPausedAt: null,
       })
       break
     }
 
     case 'timerFreeze': {
-      // Penalty: the team stops for FREEZE_MS while the clock keeps running. Stacks if pressed again.
+      // Penalty: the team stops for FREEZE_MS while the clock keeps running. The freeze starts on
+      // the clock's next whole second at least FREEZE_LEAD_MS away: every screen has it by then
+      // (they poll), so the 7 gets its full second, and its numbers tick with the clock's.
+      // Pressed again during a freeze, it adds FREEZE_MS more on the end.
       const st = await getStateRow()
       const now = Date.now()
       if (!st?.timerStartedAt || st.timerPausedAt || now < st.timerStartedAt) return bad('Start the clock first')
-      await setQuestion({ timerFreezeUntil: Math.max(st.timerFreezeUntil ?? now, now) + FREEZE_MS })
+      if (st.timerFreezeUntil && st.timerFreezeUntil > now) {
+        await setQuestion({ timerFreezeUntil: st.timerFreezeUntil + FREEZE_MS })
+        break
+      }
+      const from = st.timerStartedAt + Math.ceil((now + FREEZE_LEAD_MS - st.timerStartedAt) / 1000) * 1000
+      await setQuestion({ timerFreezeFrom: from, timerFreezeUntil: from + FREEZE_MS })
       break
     }
 
-    case 'timerReset': {
+    case 'timerStop': {
+      // Per-team games: Stop means the team finished, so their time is saved and shown on the
+      // game's overview (capped at the game's length; nothing saved during the countdown).
+      const st = await getStateRow()
+      if (st?.timerTeamId && st.timerStartedAt && st.currentGameId) {
+        const game = await db.select({ slug: xmasGames.slug }).from(xmasGames).where(eq(xmasGames.id, st.currentGameId)).get()
+        const config = game ? GAME_INFO[game.slug]?.timer : undefined
+        const elapsed = (st.timerPausedAt ?? Date.now()) - st.timerStartedAt
+        if (config?.perTeam && elapsed > 0) {
+          const ms = Math.min(elapsed, config.seconds * 1000)
+          await db.insert(xmasTimes).values({ gameId: st.currentGameId, teamId: st.timerTeamId, ms })
+            .onConflictDoUpdate({ target: [xmasTimes.gameId, xmasTimes.teamId], set: { ms } })
+        }
+      }
       await setQuestion(NO_TIMER)
+      break
+    }
+
+    case 'clearTime': {
+      if (!isId(body.gameId) || !isId(body.teamId)) return bad('gameId and teamId required')
+      await db.delete(xmasTimes).where(and(eq(xmasTimes.gameId, body.gameId), eq(xmasTimes.teamId, body.teamId)))
       break
     }
 
@@ -258,6 +288,7 @@ export async function POST(req: NextRequest) {
     case 'reset': {
       // Start the day over: players, teams and scores gone; the games list stays.
       await db.delete(xmasResults)
+      await db.delete(xmasTimes)
       await db.delete(xmasAnswers)
       await db.delete(xmasPlayers)
       await db.delete(xmasTeams)
@@ -283,7 +314,9 @@ export async function POST(req: NextRequest) {
 const MOCK_PLAYERS = ['Rudolph', 'Dasher', 'Dancer', 'Prancer', 'Vixen', 'Comet', 'Cupid', 'Donner', 'Blitzen', 'Frosty']
 
 const NO_QUESTION = { questionIndex: null, questionStage: null, questionStartedAt: null, revealAt: null }
-const NO_TIMER = { timerTeamId: null, timerStartedAt: null, timerPausedAt: null, timerFreezeUntil: null }
+const NO_TIMER = { timerTeamId: null, timerStartedAt: null, timerPausedAt: null, timerFreezeUntil: null, timerFreezeFrom: null }
+/** A freeze starts at least this long after the press, so every screen has it before it begins. */
+const FREEZE_LEAD_MS = 1000
 
 async function setQuestion(fields: Partial<typeof xmasState.$inferInsert>) {
   await db.update(xmasState).set({ ...fields, updatedAt: new Date().toISOString() }).where(eq(xmasState.id, 1))

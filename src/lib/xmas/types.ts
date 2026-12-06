@@ -46,6 +46,8 @@ export type XmasGame = {
   emoji: string
   kind: 'physical' | 'app'
   results: XmasResult[]
+  /** Per-team timed games: each team's time (ms) when the host pressed Stop. */
+  times: { teamId: number; ms: number }[]
 }
 
 export type QuizStage = 'intro' | 'question' | 'reveal' | 'summary'
@@ -157,7 +159,8 @@ export type XmasTimer = {
   startedAt: number | null
   /** When the host paused the clock; null = running. */
   pausedAt: number | null
-  /** When the current freeze penalty ends; null = none. */
+  /** When the current freeze penalty starts (on a whole second of the clock) and ends; null = none. */
+  freezeFrom: number | null
   freezeUntil: number | null
 }
 
@@ -167,8 +170,18 @@ export function timerElapsed(t: XmasTimer | null, serverNow: number): number | n
   return (t.pausedAt ?? serverNow) - t.startedAt
 }
 
-/** Ms of freeze penalty still to go (paused while the clock is paused). */
+/** Ms of freeze penalty still to go (paused while the clock is paused); 0 before it starts. */
 export function freezeLeft(t: XmasTimer | null, serverNow: number): number {
   if (!t?.freezeUntil) return 0
-  return Math.max(0, t.freezeUntil - (t.pausedAt ?? serverNow))
+  const at = t.pausedAt ?? serverNow
+  if (t.freezeFrom !== null && at < t.freezeFrom) return 0
+  return Math.max(0, t.freezeUntil - at)
+}
+
+/** "42.3 s", or "1:02.5" from a minute up. */
+export function formatTime(ms: number): string {
+  const s = Math.round(ms / 100) / 10
+  if (s < 60) return `${s.toFixed(1)} s`
+  const m = Math.floor(s / 60)
+  return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`
 }
