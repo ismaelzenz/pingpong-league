@@ -29,7 +29,7 @@ export default function PastSeasons({ seasons, currentId }: { seasons: Season[];
               <div className="min-w-0 flex-1">
                 <p className="font-medium truncate">{s.name}</p>
                 {s.finishedAt && (
-                  <p className="text-xs text-muted-foreground">Finished {format(new Date(s.finishedAt), 'd MMM yyyy')}</p>
+                  <p className="text-xs text-muted-foreground">Finished {format(new Date(s.finishedAt), 'MMM d, yyyy')}</p>
                 )}
               </div>
               <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />

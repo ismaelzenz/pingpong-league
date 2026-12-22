@@ -450,13 +450,6 @@ function SlideBar({ state, act, clockOffset }: { state: XmasState; act: Act; clo
     <div className="sticky bottom-3 z-20 rounded-2xl bg-slate-950/95 p-3 shadow-2xl ring-1 ring-amber-400/40 backdrop-blur">
       <div className="mb-2 flex items-center justify-between gap-2 text-xs text-slate-400">
         <span>On the TV · {idx >= 0 ? `${idx + 1} / ${slides.length}` : 'off the running order'} · ← → or a clicker</span>
-        <button
-          onClick={() => act({ action: 'setMusicPaused', paused: !state.musicPaused })}
-          className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition ${state.musicPaused ? 'bg-amber-500 text-slate-950 ring-amber-300' : 'bg-white/5 text-slate-300 ring-white/15 hover:bg-white/15'}`}
-          title="Background music on the TV. Sound effects keep playing."
-        >
-          {state.musicPaused ? '▶ Resume music' : '⏸ Pause music'}
-        </button>
       </div>
       <p className="truncate text-lg font-semibold">{here ? slideLabel(state, here) : 'Something outside the running order'}</p>
       {quiz && <p className="mt-0.5 text-sm text-amber-200">{quizStep(quiz).status}</p>}

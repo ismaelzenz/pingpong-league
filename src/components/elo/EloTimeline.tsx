@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import AddPlayerButton from '@/components/player/AddPlayerButton'
-import EloChart, { type ChartSeries } from '@/components/elo/EloChart'
+import EloChart, { seriesColours, type ChartSeries } from '@/components/elo/EloChart'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 const MAX_SERIES = 6
@@ -20,8 +20,8 @@ interface Props {
  * as the legend — and everyone else sits behind one "Add player" search rather than a wall of 20+
  * chips.
  *
- * Selection order is deliberately preserved: it's what assigns each line its colour slot, so a
- * player keeps the same colour as others are added or removed around them.
+ * Each line takes the player's avatar colour (see `seriesColours`); selection order only decides who
+ * keeps their colour when two plotted players share one.
  */
 export default function EloTimeline({ series, initial }: Props) {
   const [selected, setSelected] = useState<number[]>(initial.slice(0, MAX_SERIES))
@@ -30,6 +30,8 @@ export default function EloTimeline({ series, initial }: Props) {
   const plotted = selected
     .map(id => series.find(s => s.userId === id))
     .filter((s): s is ChartSeries => !!s)
+  // The same colours the chart draws, so each chip doubles as its line's legend.
+  const colours = seriesColours(plotted.filter(s => s.points.length > 0))
   const addable = series
     .filter(s => !selected.includes(s.userId))
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -52,7 +54,7 @@ export default function EloTimeline({ series, initial }: Props) {
               aria-label={`Remove ${s.name} from the chart`}
               className="inline-flex items-center gap-1.5 rounded-full border py-1 pl-2.5 pr-2 text-xs font-medium transition-colors hover:bg-accent"
             >
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: `var(--series-${i + 1})` }} />
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colours[i] }} />
               {s.name}
               <X className="h-3 w-3 text-muted-foreground" />
             </button>

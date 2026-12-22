@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { cn, showElo } from '@/lib/utils'
 
 export interface ChartPoint { playedAt: string; rating: number; delta: number }
-export interface ChartSeries { userId: number; name: string; points: ChartPoint[] }
+export interface ChartSeries { userId: number; name: string; points: ChartPoint[]; avatarColor?: string | null }
 
 interface Props {
   series: ChartSeries[]
@@ -17,6 +17,21 @@ interface Props {
 /** Six categorical slots, defined on `.elo-viz` in globals.css. See the note there before reordering. */
 const SLOTS = 6
 
+/**
+ * Each plotted line's colour, in plotting order: the player's own avatar colour, so a line matches
+ * the avatar people already know them by. A player with no colour, or whose colour an earlier line
+ * already took (avatar colours aren't unique), falls back to the first free categorical slot.
+ */
+export function seriesColours(series: Pick<ChartSeries, 'avatarColor'>[]): string[] {
+  const used = new Set<string>()
+  let slot = 0
+  return series.map(s => {
+    const own = s.avatarColor?.toLowerCase()
+    if (own && !used.has(own)) { used.add(own); return s.avatarColor! }
+    return `var(--series-${(slot++ % SLOTS) + 1})`
+  })
+}
+
 const PAD = { top: 16, right: 76, bottom: 26, left: 40 }
 /** Drawing width before the container has been measured (and the server render). */
 const DEFAULT_W = 760
@@ -27,14 +42,14 @@ const DEFAULT_W = 760
  */
 function formatTick(t: number, spanMs: number): string {
   const long = spanMs > 300 * 86_400_000
-  return new Date(t).toLocaleDateString('en-GB', long
+  return new Date(t).toLocaleDateString('en-US', long
     ? { month: 'short', year: 'numeric' }
     : { day: 'numeric', month: 'short' })
 }
 
 function formatFull(iso: string): string {
   const d = new Date(iso)
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 /**
@@ -53,17 +68,6 @@ export default function EloChart({ series, selected, legend = true }: Props) {
   // Draw at the container's real width, so 11px labels stay 11px on a phone instead of the whole
   // plot shrinking (or needing a sideways scroll). Shorter on narrow screens to keep its shape.
   const [W, setW] = useState(DEFAULT_W)
-  useEffect(() => {
-    const el = boxRef.current
-    if (!el) return
-    const ro = new ResizeObserver(([entry]) => setW(Math.max(280, Math.round(entry.contentRect.width))))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  // On a narrow plot the line-end name labels collide; the colour chips under the chart already
-  // name each line, so they go and the plot takes their margin.
-  const narrow = W < 500
-  const H = narrow ? 220 : 300
 
   const drawn = useMemo(
     () => selected
@@ -72,6 +76,27 @@ export default function EloChart({ series, selected, legend = true }: Props) {
       .slice(0, SLOTS),
     [series, selected],
   )
+
+  // The empty state and the chart are different elements, so observe again whenever one replaces
+  // the other: otherwise the chart keeps the width of a box that has gone. A box being removed
+  // reports a width of 0, which is not the chart's width either.
+  const empty = drawn.length === 0
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width)
+      if (width > 0) setW(Math.max(280, width))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [empty])
+  // On a narrow plot the line-end name labels collide; the colour chips under the chart already
+  // name each line, so they go and the plot takes their margin.
+  const narrow = W < 500
+  const H = narrow ? 220 : 300
+
+  const colours = useMemo(() => seriesColours(drawn), [drawn])
 
   // Room on the right for the longest full name at a line's end (~6.6px a character at 11px).
   const longestName = Math.max(0, ...drawn.map(s => s.name.length))
@@ -184,7 +209,7 @@ export default function EloChart({ series, selected, legend = true }: Props) {
           )}
 
           {drawn.map((s, i) => {
-            const colour = `var(--series-${i + 1})`
+            const colour = colours[i]
             const d = s.points.map((p, j) => `${j === 0 ? 'M' : 'L'}${x(new Date(p.playedAt).getTime()).toFixed(1)},${y(p.rating).toFixed(1)}`).join(' ')
             const last = s.points[s.points.length - 1]
             return (
@@ -216,7 +241,7 @@ export default function EloChart({ series, selected, legend = true }: Props) {
               cx={x(new Date(point.playedAt).getTime())}
               cy={y(point.rating)}
               r={4}
-              fill={`var(--series-${slot + 1})`}
+              fill={colours[slot]}
               stroke="var(--card)"
               strokeWidth={2}
             />
@@ -232,7 +257,7 @@ export default function EloChart({ series, selected, legend = true }: Props) {
             <span className="text-muted-foreground tabular-nums">{formatFull(new Date(hoverTime).toISOString())}</span>
             {readout.filter(r => r.point).map(({ series: s, slot, point }) => (
               <span key={s.userId} className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: `var(--series-${slot + 1})` }} />
+                <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: colours[slot] }} />
                 <span className="text-muted-foreground">{s.name}</span>
                 <span className="font-semibold tabular-nums">{showElo(point!.rating)}</span>
               </span>
@@ -248,7 +273,7 @@ export default function EloChart({ series, selected, legend = true }: Props) {
         <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-2 px-1">
           {drawn.map((s, i) => (
             <span key={s.userId} className={cn('inline-flex items-center gap-1.5 text-xs')}>
-              <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: `var(--series-${i + 1})` }} />
+              <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: colours[i] }} />
               <span className="text-muted-foreground">{s.name}</span>
             </span>
           ))}

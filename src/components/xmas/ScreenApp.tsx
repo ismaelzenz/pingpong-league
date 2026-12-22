@@ -85,10 +85,6 @@ function Lobby({ state }: { state: XmasState }) {
           </ul>
         </div>
       </div>
-      {/* Required by the music's CC BY 4.0 licence (see public/xmas/music/CREDITS.txt). */}
-      <p className="mt-[1vh] text-right text-[0.9vw] text-slate-500">
-        Music: Kevin MacLeod (incompetech.com), licensed under CC BY 4.0
-      </p>
     </>
   )
 }

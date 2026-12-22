@@ -88,7 +88,7 @@ async function displayData(tournamentId: number, today: string): Promise<Display
   // Three parallel reads. The season's games are read once and split below (finished, this week's,
   // the backlog) rather than queried three times.
   const [playerList, allGames, mds] = await Promise.all([
-    db.select({ userId: participants.userId, name: users.name, email: users.email, avatarColor: users.avatarColor })
+    db.select({ userId: participants.userId, name: users.name, avatarColor: users.avatarColor })
       .from(participants)
       .leftJoin(users, eq(users.id, participants.userId))
       .where(eq(participants.tournamentId, tournamentId)),
@@ -97,7 +97,7 @@ async function displayData(tournamentId: number, today: string): Promise<Display
   ])
 
   const players: ScoreboardPlayer[] = playerList.map(p => ({
-    userId: p.userId!, name: p.name!, email: p.email!, avatarColor: p.avatarColor ?? null,
+    userId: p.userId!, name: p.name!, avatarColor: p.avatarColor ?? null,
   }))
   const playerById = new Map(players.map(p => [p.userId, p]))
 

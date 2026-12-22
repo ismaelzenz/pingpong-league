@@ -1,9 +1,36 @@
-import { db } from '@/lib/db'
 import { matchdays, games, participants, tournaments } from '@/lib/db/schema'
 import { eq, inArray } from 'drizzle-orm'
 import { generateSchedule } from '@/lib/domain/schedule'
 import { addDays, nextMonday, startOfWeek, parseISO, isValid, format } from 'date-fns'
 import { isFinished } from '@/lib/domain/gameStatus'
+import { withWriteTransaction, type Executor } from '@/lib/services/writeTransaction'
+
+/** libSQL caps how many parameters one statement can bind, so multi-row inserts go in chunks. */
+const CHUNK = 200
+
+type MatchdayRow = typeof matchdays.$inferInsert
+type GameRow = typeof games.$inferInsert
+
+/**
+ * Insert matchdays in as few statements as possible and return each one's id, keyed by its
+ * number. Keyed rather than positional because SQLite doesn't promise RETURNING rows come back in
+ * insert order; a matchday's number is unique within the tournament, so it identifies the row.
+ */
+async function insertMatchdays(tx: Executor, rows: MatchdayRow[]): Promise<Map<number, number>> {
+  const ids = new Map<number, number>()
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const inserted = await tx.insert(matchdays).values(rows.slice(i, i + CHUNK))
+      .returning({ id: matchdays.id, number: matchdays.number })
+    for (const r of inserted) ids.set(r.number, r.id)
+  }
+  return ids
+}
+
+async function insertGames(tx: Executor, rows: GameRow[]) {
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    await tx.insert(games).values(rows.slice(i, i + CHUNK))
+  }
+}
 
 // A matchday that contains any of these is considered "played" and is never touched.
 
@@ -33,18 +60,26 @@ function parseBreakWeeks(raw: string | null | undefined): string[] {
  *   per-player-per-matchday (typically a mid-season newcomer's backlog) becomes a catch-up
  *   game — flagged `isCatchUp`, played anytime, outside the regular matchday grid. Either
  *   way every pair still ends up played exactly twice.
+ *
+ * The whole read → delete → insert runs in one write transaction, so a failure part-way rolls
+ * back to the old schedule instead of leaving half of one, and inserts are batched into a few
+ * multi-row statements rather than one round trip per matchday.
  */
 export async function regenerateSchedule(tournamentId: number, startedAt: string | null) {
-  const roster = (await db.select({ userId: participants.userId }).from(participants)
+  return withWriteTransaction(tx => rebuild(tx, tournamentId, startedAt))
+}
+
+async function rebuild(tx: Executor, tournamentId: number, startedAt: string | null) {
+  const roster = (await tx.select({ userId: participants.userId }).from(participants)
     .where(eq(participants.tournamentId, tournamentId))).map(r => r.userId)
 
-  const allMatchdays = await db.select().from(matchdays)
+  const allMatchdays = await tx.select().from(matchdays)
     .where(eq(matchdays.tournamentId, tournamentId)).orderBy(matchdays.number)
-  const allGames = await db.select().from(games).where(eq(games.tournamentId, tournamentId))
+  const allGames = await tx.select().from(games).where(eq(games.tournamentId, tournamentId))
 
   // Holiday breaks: weeks the admin chose to leave matchday-free. We advance past them
   // when dating matchdays so no matchday lands on a blackout week.
-  const trow = await db.select({ breakWeeks: tournaments.breakWeeks, startDate: tournaments.startDate })
+  const trow = await tx.select({ breakWeeks: tournaments.breakWeeks, startDate: tournaments.startDate })
     .from(tournaments).where(eq(tournaments.id, tournamentId)).then(r => r[0])
   const breakSet = new Set(parseBreakWeeks(trow?.breakWeeks))
   const nextOpenWeek = (d: Date) => {
@@ -77,9 +112,9 @@ export async function regenerateSchedule(tournamentId: number, startedAt: string
   // Rebuild everything else: unplayed games in unlocked matchdays, and every pending
   // catch-up game (even those pinned to a locked matchday). Then drop now-empty matchdays.
   const staleGameIds = allGames.filter(g => !isKept(g)).map(g => g.id)
-  if (staleGameIds.length) await db.delete(games).where(inArray(games.id, staleGameIds))
+  if (staleGameIds.length) await tx.delete(games).where(inArray(games.id, staleGameIds))
   const staleMatchdayIds = allMatchdays.filter(m => !lockedMatchdayIds.has(m.id)).map(m => m.id)
-  if (staleMatchdayIds.length) await db.delete(matchdays).where(inArray(matchdays.id, staleMatchdayIds))
+  if (staleMatchdayIds.length) await tx.delete(matchdays).where(inArray(matchdays.id, staleMatchdayIds))
 
   if (roster.length < 2) return { matchdays: lockedMatchdays.length, games: lockedGames.length }
 
@@ -87,28 +122,27 @@ export async function regenerateSchedule(tournamentId: number, startedAt: string
   if (lockedMatchdays.length === 0) {
     const schedule = generateSchedule(roster)
     let weekStart = firstWeekMonday
-    let gameCount = 0
+    const mdRows: MatchdayRow[] = []
     for (const md of schedule) {
       weekStart = nextOpenWeek(weekStart)
-      const [row] = await db.insert(matchdays).values({
+      mdRows.push({
         tournamentId,
         number: md.number,
         weekStart: format(weekStart, 'yyyy-MM-dd'),
         weekEnd: format(addDays(weekStart, 4), 'yyyy-MM-dd'), // Mon–Fri; weekends left free
-      }).returning()
-      if (md.games.length > 0) {
-        await db.insert(games).values(md.games.map(g => ({
-          matchdayId: row.id,
-          tournamentId,
-          homePlayerId: g.home,
-          awayPlayerId: g.away,
-          status: 'pending' as const,
-        })))
-        gameCount += md.games.length
-      }
+      })
       weekStart = addDays(weekStart, 7)
     }
-    return { matchdays: schedule.length, games: gameCount }
+    const idByNumber = await insertMatchdays(tx, mdRows)
+    const gameRows: GameRow[] = schedule.flatMap(md => md.games.map(g => ({
+      matchdayId: idByNumber.get(md.number)!,
+      tournamentId,
+      homePlayerId: g.home,
+      awayPlayerId: g.away,
+      status: 'pending' as const,
+    })))
+    await insertGames(tx, gameRows)
+    return { matchdays: schedule.length, games: gameRows.length }
   }
 
   // ── Some matchdays are locked: keep them, fill fresh future matchdays ─────────────────
@@ -141,17 +175,18 @@ export async function regenerateSchedule(tournamentId: number, startedAt: string
     ? new Date(lockedMatchdays[lockedMatchdays.length - 1].weekStart!)
     : (startedAt ? new Date(startedAt) : new Date())
 
-  const futureMds: { id: number }[] = []
+  const futureRows: MatchdayRow[] = []
   for (let i = 0; i < futureCount; i++) {
     weekStart = nextOpenWeek(addDays(weekStart, 7))
-    const [row] = await db.insert(matchdays).values({
+    futureRows.push({
       tournamentId,
       number: nextNumber++,
       weekStart: format(weekStart, 'yyyy-MM-dd'),
       weekEnd: format(addDays(weekStart, 4), 'yyyy-MM-dd'), // Mon–Fri; weekends left free
-    }).returning()
-    futureMds.push({ id: row.id })
+    })
   }
+  const futureIdByNumber = await insertMatchdays(tx, futureRows)
+  const futureMds = futureRows.map(r => ({ id: futureIdByNumber.get(r.number)! }))
 
   // ── Reserve the unavoidable catch-up games between the "short" players ─────────────────
   // A player can play at most one game per future matchday, i.e. `futureCount` grid games.
@@ -256,7 +291,7 @@ export async function regenerateSchedule(tournamentId: number, startedAt: string
     inserts.push({ matchdayId: catchUpMatchdayId, tournamentId, homePlayerId: h, awayPlayerId: a, status: 'pending', isCatchUp: true })
   }
 
-  if (inserts.length) await db.insert(games).values(inserts)
+  await insertGames(tx, inserts)
 
   return { matchdays: lockedMatchdays.length + futureMds.length, games: lockedGames.length + inserts.length, catchUp: catchUpEdges.length }
 }

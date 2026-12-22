@@ -28,12 +28,13 @@ export interface Deadline {
 
 /**
  * Urgency of playing a game within its matchday week, or null when there's nothing to nudge
- * (future week not started, or no dates). "Ends today" / "2 days left" / "Overdue".
+ * (future week not started, or no dates). "Ends today" / "2 days left" / "3 weeks overdue".
  */
 export function deadlineLabel(weekStart: string | null, weekEnd: string | null): Deadline | null {
   if (!weekStart || !weekEnd) return null
   const today = todayISO()
-  if (today > weekEnd) return { text: 'Overdue', urgent: true, overdue: true }
+  // Say how late, not just that it is: "Overdue" reads the same for last week and last season.
+  if (today > weekEnd) return { text: overdueLabel(weekEnd).text, urgent: true, overdue: true }
   if (today < weekStart) return null // week hasn't started — no urgency yet
   const days = differenceInCalendarDays(new Date(weekEnd), new Date(today))
   if (days <= 0) return { text: 'Ends today', urgent: true, overdue: false }
@@ -41,11 +42,11 @@ export function deadlineLabel(weekStart: string | null, weekEnd: string | null):
   return { text: `${days} days left`, urgent: days <= 2, overdue: false }
 }
 
-/** A short display date — "3 Jun", or "3 Jun 2025" when it isn't this year. */
+/** A short display date — "Jun 3", or "Jun 3, 2025" when it isn't this year. Same month-first style as the week ranges. */
 export function shortDate(iso: string): string {
   const d = new Date(iso)
   const sameYear = d.getFullYear() === new Date().getFullYear()
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })
+  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })
 }
 
 /** A compact Mon–Fri range for list rows: "Oct 26 – 30", or "Oct 30 – Nov 3" across months. */

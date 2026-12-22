@@ -21,7 +21,7 @@ export const WHATS_NEW = {
     {
       emoji: '✅',
       title: 'No more confirming results',
-      body: 'Whoever gets to their phone first enters the score and it counts immediately. If it’s wrong, the other player taps “Report a wrong result” and puts it right — no approval needed either way.',
+      body: 'Whoever gets to their phone first enters the score and it counts immediately. If it’s wrong, the other player taps “Wrong score? Report it” and puts it right — no approval needed either way.',
     },
     {
       emoji: '📈',

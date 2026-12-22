@@ -1,16 +1,19 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { cn, showElo } from '@/lib/utils'
+import { cn, joinNames, showElo } from '@/lib/utils'
 import type { EloGameRow, EloGameSidePlayer } from '@/lib/data/elo'
 import DeltaText from '@/components/common/DeltaText'
 import { shortDate } from '@/lib/dates'
+import EloGameActions from '@/components/elo/EloGameActions'
 
 interface Props {
   games: EloGameRow[]
   currentUserId: number
+  /** Admins can correct any casual game; players only the ones they played in. */
+  isAdmin: boolean
   /** True when the server trimmed the list — worth saying so rather than implying it's everything. */
   truncated: boolean
 }
@@ -40,8 +43,10 @@ function PlayerDelta({ p, currentUserId }: { p: EloGameSidePlayer; currentUserId
  * its own scroll area with a sticky header, and filters — by player and by type — to cut the list
  * down rather than making the page endless.
  */
-export default function EloLedgerTable({ games, currentUserId, truncated }: Props) {
+export default function EloLedgerTable({ games, currentUserId, isAdmin, truncated }: Props) {
   const [query, setQuery] = useState('')
+  /** The casual game whose correction row is open, if any. */
+  const [correcting, setCorrecting] = useState<string | null>(null)
   const [type, setType] = useState<TypeFilter>('all')
   const [mineOnly, setMineOnly] = useState(false)
 
@@ -103,7 +108,7 @@ export default function EloLedgerTable({ games, currentUserId, truncated }: Prop
           Only my games
         </button>
         <span className="text-xs text-muted-foreground ml-auto tabular-nums">
-          {filtered.length} game{filtered.length !== 1 ? 's' : ''}
+          {truncated && filtered.length === games.length ? 'Latest ' : ''}{filtered.length} game{filtered.length !== 1 ? 's' : ''}
         </span>
       </div>
 
@@ -129,19 +134,35 @@ export default function EloLedgerTable({ games, currentUserId, truncated }: Prop
               </tr>
             ) : filtered.map(g => {
               const mine = [...g.winners, ...g.losers].some(p => p.userId === currentUserId)
+              const casual = g.source === 'elo'
+              const canCorrect = casual && (mine || isAdmin)
+              const open = correcting === g.key
               return (
-                <tr key={g.key} className={cn('border-b last:border-0', mine && 'me-tint')}>
+                <Fragment key={g.key}>
+                <tr className={cn('border-b last:border-0', mine && 'me-tint')}>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-x-3 gap-y-0.5">
                       {g.winners.map(p => <PlayerDelta key={p.userId} p={p} currentUserId={currentUserId} />)}
                     </div>
                   </td>
                   <td className="px-2 py-2 text-center whitespace-nowrap">
-                    <span className="font-mono font-semibold">{g.winnerSets}–{g.loserSets}</span>
+                    {/* Casual games record only the winner, so there's no score to show. */}
+                    {casual
+                      ? <span className="text-muted-foreground">beat</span>
+                      : <span className="font-mono font-semibold">{g.winnerSets}–{g.loserSets}</span>}
                     {/* On a phone the Type and Date columns fold in here, under the score. */}
                     <span className="block text-[11px] text-muted-foreground sm:hidden">
-                      {shortDate(g.playedAt)}{g.source === 'elo' ? ' · ELO' : ''}
+                      {shortDate(g.playedAt)}{casual ? ' · ELO' : ''}
                     </span>
+                    {canCorrect && !open && (
+                      <button
+                        type="button"
+                        onClick={() => setCorrecting(g.key)}
+                        className="block mx-auto text-[11px] text-muted-foreground underline underline-offset-4 hover:text-foreground cursor-pointer"
+                      >
+                        Wrong?
+                      </button>
+                    )}
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-x-3 gap-y-0.5">
@@ -157,6 +178,18 @@ export default function EloLedgerTable({ games, currentUserId, truncated }: Prop
                     {shortDate(g.playedAt)}
                   </td>
                 </tr>
+                {open && (
+                  <tr className="border-b last:border-0 bg-muted/30">
+                    <td colSpan={5} className="px-3 py-2">
+                      <EloGameActions
+                        gameId={g.refId}
+                        loserNames={joinNames(g.losers.map(p => p.name))}
+                        onClose={() => setCorrecting(null)}
+                      />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               )
             })}
           </tbody>

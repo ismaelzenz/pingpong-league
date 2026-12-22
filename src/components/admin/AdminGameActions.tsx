@@ -6,9 +6,11 @@ import { useApiAction } from '@/hooks/useApiAction'
 interface Props {
   gameId: number
   isPostponed: boolean
+  /** Off once the season has finished: postponing is pointless then, and the API refuses it. */
+  canPostpone?: boolean
 }
 
-export default function AdminGameActions({ gameId, isPostponed }: Props) {
+export default function AdminGameActions({ gameId, isPostponed, canPostpone = true }: Props) {
   const { run, loading } = useApiAction()
 
   function callAction(action: string, confirmMsg?: string) {
@@ -22,6 +24,7 @@ export default function AdminGameActions({ gameId, isPostponed }: Props) {
 
   return (
     <div className="flex gap-2">
+      {canPostpone && (
         <Button
           variant="outline"
           disabled={loading}
@@ -30,6 +33,7 @@ export default function AdminGameActions({ gameId, isPostponed }: Props) {
         >
           {isPostponed ? 'Mark as pending' : 'Postpone'}
         </Button>
+      )}
         <Button
           variant="destructive"
           disabled={loading}

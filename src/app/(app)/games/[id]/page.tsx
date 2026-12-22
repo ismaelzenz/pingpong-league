@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import { requireSession } from '@/lib/auth/session'
 import { db } from '@/lib/db'
-import { games, users, matchdays, eloHistory } from '@/lib/db/schema'
+import { games, users, matchdays, eloHistory, tournaments } from '@/lib/db/schema'
 import { and, asc, eq, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { todayISO, shortDate, shortRange } from '@/lib/dates'
@@ -33,8 +33,10 @@ export default async function GameDetailPage({ params }: { params: Promise<{ id:
     homePlayer: { id: homeUser.id, name: homeUser.name, avatarColor: homeUser.avatarColor },
     awayPlayer: { id: awayUser.id, name: awayUser.name, avatarColor: awayUser.avatarColor },
     matchday: { id: matchdays.id, number: matchdays.number, weekStart: matchdays.weekStart, weekEnd: matchdays.weekEnd },
+    tournamentStatus: tournaments.status,
   })
     .from(games)
+    .leftJoin(tournaments, eq(tournaments.id, games.tournamentId))
     .leftJoin(homeUser, eq(homeUser.id, games.homePlayerId))
     .leftJoin(awayUser, eq(awayUser.id, games.awayPlayerId))
     .leftJoin(matchdays, eq(matchdays.id, games.matchdayId))
@@ -88,13 +90,15 @@ export default async function GameDetailPage({ params }: { params: Promise<{ id:
   // Results are auto-approved, so the only thing left for the other player to do is correct one
   // that's wrong. Either player can, for as long as the result stands.
   const hasResult = game.homeSets !== null && game.awaySets !== null
-  const canReport = game.status === 'confirmed' && isParticipant && hasResult
+  // A finished season's results are final for players (the API refuses too); admins keep their tools.
+  const seasonOpen = row.tournamentStatus !== 'finished'
+  const canReport = seasonOpen && game.status === 'confirmed' && isParticipant && hasResult
   const today = todayISO()
   // Playing ahead of schedule is allowed, so a future matchday no longer blocks entry — it's just
   // worth pointing out, in case someone opened the wrong week's game.
   const isFutureMatchday = !!matchday?.weekStart && matchday.weekStart > today
-  const canEnter = isUnplayed(game.status) && isParticipant
-  const canPostpone = isUnplayed(game.status) && (isParticipant || session.isAdmin)
+  const canEnter = seasonOpen && isUnplayed(game.status) && isParticipant
+  const canPostpone = seasonOpen && isUnplayed(game.status) && (isParticipant || session.isAdmin)
 
   const home = { id: game.homePlayerId, name: homePlayer?.name ?? '—', avatarColor: homePlayer?.avatarColor ?? null }
   const away = { id: game.awayPlayerId, name: awayPlayer?.name ?? '—', avatarColor: awayPlayer?.avatarColor ?? null }
@@ -204,7 +208,7 @@ export default async function GameDetailPage({ params }: { params: Promise<{ id:
             </p>
             {isFinished(game.status)
               ? <AdminEditResultForm gameId={game.id} homeSets={game.homeSets} awaySets={game.awaySets} />
-              : <AdminGameActions gameId={game.id} isPostponed={isPostponed} />}
+              : <AdminGameActions gameId={game.id} isPostponed={isPostponed} canPostpone={seasonOpen} />}
           </CardContent>
         </Card>
       )}

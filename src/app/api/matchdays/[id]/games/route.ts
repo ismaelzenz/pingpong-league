@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { matchdays, games, participants } from '@/lib/db/schema'
+import { matchdays, games } from '@/lib/db/schema'
 import { requireAdmin } from '@/lib/auth/api'
 import { eq } from 'drizzle-orm'
 import { todayISO } from '@/lib/dates'
 import { afterLeagueChange } from '@/lib/cache'
 import { readJson } from '@/lib/http'
+import { checkLineup } from '@/lib/services/lineup'
 
 // Admin adds a game to a not-yet-started matchday.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -25,18 +26,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const json = await readJson(req)
   if (json instanceof NextResponse) return json
   const body = json
-  const homePlayerId = Number(body.homePlayerId)
-  const awayPlayerId = Number(body.awayPlayerId)
-  if (!homePlayerId || !awayPlayerId || homePlayerId === awayPlayerId) {
-    return NextResponse.json({ error: 'Pick two different players' }, { status: 400 })
-  }
-
-  const enrolled = await db.select({ userId: participants.userId }).from(participants)
-    .where(eq(participants.tournamentId, matchday.tournamentId))
-  const ids = new Set(enrolled.map(p => p.userId))
-  if (!ids.has(homePlayerId) || !ids.has(awayPlayerId)) {
-    return NextResponse.json({ error: 'Both players must be in this tournament' }, { status: 400 })
-  }
+  const lineup = await checkLineup(matchday.tournamentId, body)
+  if (lineup instanceof NextResponse) return lineup
+  const { homePlayerId, awayPlayerId } = lineup
 
   await db.insert(games).values({
     matchdayId,

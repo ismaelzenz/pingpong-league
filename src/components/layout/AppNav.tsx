@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useTheme } from 'next-themes'
 import PlayerAvatar from '@/components/player/PlayerAvatar'
+import ThemeSwitcher from '@/components/layout/ThemeSwitcher'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { LogOut, User, Shield, Home, Trophy, CalendarDays, BookOpen, Sun, Moon, Swords, Menu, Award, Dices, TrendingUp } from 'lucide-react'
+import { LogOut, User, Shield, Home, Trophy, CalendarDays, BookOpen, Swords, Menu, Award, Dices, TrendingUp } from 'lucide-react'
 
 interface Props {
   name: string
@@ -22,25 +22,24 @@ interface Props {
 }
 
 const navLinks = [
-  { href: '/dashboard', label: 'Home', icon: Home },
-  { href: '/scoreboard', label: 'Scoreboard', icon: Trophy },
-  { href: '/elo', label: 'ELO', icon: TrendingUp },
-  { href: '/matchdays', label: 'Matchdays', icon: CalendarDays },
+  { href: '/dashboard', label: 'Home', icon: Home, short: 'Home' },
+  { href: '/my-games', label: 'My games', icon: Swords, short: 'Games' },
+  { href: '/scoreboard', label: 'Scoreboard', icon: Trophy, short: 'Table' },
+  { href: '/elo', label: 'ELO', icon: TrendingUp, short: 'ELO' },
+  { href: '/matchdays', label: 'Matchdays', icon: CalendarDays, short: 'Matchdays' },
 ]
 
 export default function AppNav({ name, email, isAdmin, avatarColor, tournamentName }: Props) {
   const pathname = usePathname()
   const router = useRouter()
-  const { resolvedTheme, setTheme } = useTheme()
-  const isDark = resolvedTheme === 'dark'
 
   const isActive = (href: string) =>
     href === '/dashboard' ? pathname === href : pathname.startsWith(href)
 
-  // Bottom tab bar (mobile): the four main sections, plus Profile which is rendered separately
-  // below because it shows the user's avatar instead of a plain icon. Admin deliberately isn't
-  // here — a sixth tab squeezes every label past the point of being readable on a phone, and
-  // admins already reach it from the account menu.
+  // Bottom tab bar (mobile): the five main sections with their short labels, plus Profile which is
+  // rendered separately below because it shows the user's avatar instead of a plain icon. Admin
+  // deliberately isn't here — a seventh tab squeezes every label past the point of being readable
+  // on a phone, and admins already reach it from the account menu.
   const bottomLinks = navLinks
 
   async function handleSignOut() {
@@ -56,14 +55,14 @@ export default function AppNav({ name, email, isAdmin, avatarColor, tournamentNa
         <div className="flex items-center gap-6 min-w-0">
           <Link href="/dashboard" className="font-bold text-lg flex items-center gap-2 min-w-0">
             <span className="shrink-0">🏓</span>
-            <span className="hidden sm:inline">Zenz Ping Pong League</span>
+            <span className="hidden lg:inline whitespace-nowrap">Zenz Ping Pong League</span>
           </Link>
           <nav className="hidden sm:flex items-center gap-1">
             {navLinks.map(link => (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                className={`px-3 py-1.5 rounded-md text-sm font-medium whitespace-nowrap transition-colors ${
                   (pathname.startsWith(link.href) && link.href !== '/dashboard') ||
                   (pathname === link.href && link.href === '/dashboard')
                     ? 'bg-primary text-primary-foreground'
@@ -94,6 +93,8 @@ export default function AppNav({ name, email, isAdmin, avatarColor, tournamentNa
           {tournamentName ?? 'Ping Pong League'}
         </span>
 
+        <div className="flex items-center gap-2 sm:gap-3">
+        <ThemeSwitcher />
         <DropdownMenu>
           <DropdownMenuTrigger className="cursor-pointer rounded-full">
             {/* Mobile: hamburger. Desktop: the user's avatar. */}
@@ -113,10 +114,6 @@ export default function AppNav({ name, email, isAdmin, avatarColor, tournamentNa
               <User className="mr-2 h-4 w-4" />
               My profile
             </DropdownMenuItem>
-            <DropdownMenuItem render={<Link href="/my-games" />}>
-              <Swords className="mr-2 h-4 w-4" />
-              My games
-            </DropdownMenuItem>
             <DropdownMenuItem render={<Link href="/recap" />}>
               <Award className="mr-2 h-4 w-4" />
               Season recap
@@ -128,13 +125,6 @@ export default function AppNav({ name, email, isAdmin, avatarColor, tournamentNa
             <DropdownMenuItem render={<Link href="/info" />}>
               <BookOpen className="mr-2 h-4 w-4" />
               How it works
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={(e) => { e.preventDefault(); setTheme(isDark ? 'light' : 'dark') }}
-              className="cursor-pointer"
-            >
-              {isDark ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
-              {isDark ? 'Light mode' : 'Dark mode'}
             </DropdownMenuItem>
             {isAdmin && (
               <DropdownMenuItem render={<Link href="/admin" />} className="sm:hidden">
@@ -153,6 +143,7 @@ export default function AppNav({ name, email, isAdmin, avatarColor, tournamentNa
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        </div>
       </div>
     </header>
 
@@ -173,7 +164,7 @@ export default function AppNav({ name, email, isAdmin, avatarColor, tournamentNa
             <span className="flex h-6 w-6 items-center justify-center shrink-0">
               <Icon className="w-5 h-5" />
             </span>
-            <span className="truncate max-w-full">{link.label}</span>
+            <span className="truncate max-w-full">{link.short}</span>
           </Link>
         )
       })}

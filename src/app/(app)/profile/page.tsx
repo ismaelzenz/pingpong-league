@@ -68,7 +68,7 @@ export default async function ProfilePage() {
       />
 
       {/* Two columns from lg: how you're doing on the left, your settings on the right. */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="space-y-6">
           {myStats && <PlayerStatsCard stats={myStats} form={myForm} />}
           <RecentGames playerId={session.userId} viewerId={session.userId} elo={elo.recent} league={myFinished} />
@@ -77,7 +77,7 @@ export default async function ProfilePage() {
         <SectionCard title="Settings" compact contentClassName="space-y-5">
           <div className="space-y-4">
             <ProfileEditForm currentName={session.name} />
-            <ProfileColorForm currentColor={userRecord?.avatarColor ?? null} />
+            <ProfileColorForm currentColor={userRecord?.avatarColor ?? null} name={session.name} />
           </div>
           <Separator />
           <div className="space-y-4">

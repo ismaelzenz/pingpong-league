@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { XMAS_ENABLED, xmasOff } from '@/lib/features'
+// cache: private — writes only the xmas_* tables, which no cached league read includes (see lib/cache.ts).
 import { eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { readJson } from '@/lib/http'
@@ -16,6 +18,7 @@ const COOKIE_OPTS = PLAYER_COOKIE_OPTS
  * gets back in after closing a private tab or switching phones.
  */
 export async function POST(req: NextRequest) {
+  if (!XMAS_ENABLED) return xmasOff()
   const body = await readJson(req)
   if (body instanceof NextResponse) return body
 
@@ -48,6 +51,7 @@ export async function POST(req: NextRequest) {
 
 /** "Not you?" — forget this phone's player. The player row stays, so they can rejoin by name. */
 export async function DELETE() {
+  if (!XMAS_ENABLED) return xmasOff()
   const res = NextResponse.json({ ok: true })
   res.cookies.set(PLAYER_COOKIE, '', { ...COOKIE_OPTS, maxAge: 0 })
   return res

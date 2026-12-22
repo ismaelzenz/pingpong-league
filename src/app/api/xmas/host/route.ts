@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { XMAS_ENABLED, xmasOff } from '@/lib/features'
+// cache: private — writes only the xmas_* tables, which no cached league read includes (see lib/cache.ts).
 import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { requireAdmin } from '@/lib/auth/api'
@@ -18,6 +20,7 @@ const isId = (v: unknown): v is number => Number.isInteger(v) && (v as number) >
 
 /** Every host control goes through here as `{ action, ...args }`. Pong admins only. */
 export async function POST(req: NextRequest) {
+  if (!XMAS_ENABLED) return xmasOff()
   const auth = await requireAdmin()
   if (auth instanceof NextResponse) return auth
 
@@ -100,12 +103,6 @@ export async function POST(req: NextRequest) {
       const res = NextResponse.json({ ok: true })
       res.cookies.set(PLAYER_COOKIE, player.token, PLAYER_COOKIE_OPTS)
       return res
-    }
-
-    case 'setMusicPaused': {
-      if (typeof body.paused !== 'boolean') return bad('paused must be true or false')
-      await db.update(xmasState).set({ musicPaused: body.paused }).where(eq(xmasState.id, 1))
-      break
     }
 
     case 'timerStart': {

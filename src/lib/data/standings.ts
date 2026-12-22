@@ -21,7 +21,7 @@ const standingsCached = cached('standingsWithMovement', ['league'], standingsWit
 
 async function standingsWithMovement(tournamentId: number, today: string): Promise<StandingRow[]> {
   const [playerList, finished, mds] = await Promise.all([
-    db.select({ userId: participants.userId, name: users.name, email: users.email, avatarColor: users.avatarColor })
+    db.select({ userId: participants.userId, name: users.name, avatarColor: users.avatarColor })
       .from(participants)
       .leftJoin(users, eq(users.id, participants.userId))
       .where(eq(participants.tournamentId, tournamentId)),
@@ -30,7 +30,7 @@ async function standingsWithMovement(tournamentId: number, today: string): Promi
     db.select().from(matchdays).where(eq(matchdays.tournamentId, tournamentId)),
   ])
   const players: ScoreboardPlayer[] = playerList.map(p => ({
-    userId: p.userId!, name: p.name!, email: p.email!, avatarColor: p.avatarColor ?? null,
+    userId: p.userId!, name: p.name!, avatarColor: p.avatarColor ?? null,
   }))
   return rankStandings(players, finished, mds, today)
 }

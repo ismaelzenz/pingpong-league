@@ -19,7 +19,13 @@ export async function PATCH(req: NextRequest) {
     update.name = name.trim()
     session.name = name.trim()
   }
-  if (avatarColor !== undefined) update.avatarColor = avatarColor
+  if (avatarColor !== undefined) {
+    // Any colour can be picked now, so check its shape: it lands in inline styles on every page.
+    if (typeof avatarColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(avatarColor)) {
+      return NextResponse.json({ error: 'Pick a colour like #2563eb' }, { status: 400 })
+    }
+    update.avatarColor = avatarColor
+  }
 
   if (Object.keys(update).length === 0) return NextResponse.json({ error: 'Nothing to update' }, { status: 400 })
 

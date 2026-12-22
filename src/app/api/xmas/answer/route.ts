@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { XMAS_ENABLED, xmasOff } from '@/lib/features'
+// cache: private — writes only the xmas_* tables, which no cached league read includes (see lib/cache.ts).
 import { and, eq, isNull } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { readJson } from '@/lib/http'
@@ -20,6 +22,7 @@ const bad = (error: string, status = 400) => NextResponse.json({ error }, { stat
  * Answer time is measured on the server, so phone clocks don't matter.
  */
 export async function POST(req: NextRequest) {
+  if (!XMAS_ENABLED) return xmasOff()
   const now = Date.now()
   const body = await readJson(req)
   if (body instanceof NextResponse) return body

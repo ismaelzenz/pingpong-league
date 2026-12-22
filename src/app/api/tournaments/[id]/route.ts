@@ -5,6 +5,7 @@ import { requireAdmin } from '@/lib/auth/api'
 import { eq } from 'drizzle-orm'
 import { isValid } from 'date-fns'
 import { rebuildEloLedger } from '@/lib/services/eloLedger'
+import { withWriteTransaction } from '@/lib/services/writeTransaction'
 import { afterLeagueChange } from '@/lib/cache'
 import { readJson } from '@/lib/http'
 
@@ -76,14 +77,19 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     return NextResponse.json({ error: 'Cannot delete an active tournament — end it first' }, { status: 400 })
   }
 
-  // Cascade delete in order: games → matchdays → participants → tournament
-  const tournamentMatchdays = await db.select({ id: matchdays.id }).from(matchdays).where(eq(matchdays.tournamentId, tournamentId))
-  for (const md of tournamentMatchdays) {
-    await db.delete(games).where(eq(games.matchdayId, md.id))
-  }
-  await db.delete(matchdays).where(eq(matchdays.tournamentId, tournamentId))
-  await db.delete(participants).where(eq(participants.tournamentId, tournamentId))
-  await db.delete(tournaments).where(eq(tournaments.id, tournamentId))
+  // Cascade delete in order (games → matchdays → participants → tournament), all or nothing.
+  // Games go by tournament rather than matchday, which also catches catch-up games.
+  const ratedGames = await withWriteTransaction(async tx => {
+    const deleted = await tx.delete(games).where(eq(games.tournamentId, tournamentId))
+      .returning({ status: games.status })
+    await tx.delete(matchdays).where(eq(matchdays.tournamentId, tournamentId))
+    await tx.delete(participants).where(eq(participants.tournamentId, tournamentId))
+    await tx.delete(tournaments).where(eq(tournaments.id, tournamentId))
+    return deleted.filter(g => g.status === 'confirmed').length
+  })
+
+  // A finished season that counted for ELO is part of every rating after it: take it back out.
+  if (tournament.countsForElo && ratedGames > 0) await rebuildEloLedger()
 
   afterLeagueChange()
   return NextResponse.json({ ok: true })

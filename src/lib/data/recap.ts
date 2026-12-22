@@ -92,7 +92,7 @@ export const computeRecap = cached('recap', ['league'], recap)
 
 async function recap(tournamentId: number, tournamentName: string): Promise<RecapData> {
   const [playerList, finished, mds] = await Promise.all([
-    db.select({ userId: participants.userId, name: users.name, email: users.email, avatarColor: users.avatarColor })
+    db.select({ userId: participants.userId, name: users.name, avatarColor: users.avatarColor })
       .from(participants)
       .leftJoin(users, eq(users.id, participants.userId))
       .where(eq(participants.tournamentId, tournamentId)),
@@ -102,7 +102,7 @@ async function recap(tournamentId: number, tournamentName: string): Promise<Reca
       .where(eq(matchdays.tournamentId, tournamentId)),
   ])
   const players: ScoreboardPlayer[] = playerList.map(p => ({
-    userId: p.userId!, name: p.name!, email: p.email!, avatarColor: p.avatarColor ?? null,
+    userId: p.userId!, name: p.name!, avatarColor: p.avatarColor ?? null,
   }))
   const byId = new Map(players.map(p => [p.userId, p]))
 

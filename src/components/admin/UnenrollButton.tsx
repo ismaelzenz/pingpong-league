@@ -1,6 +1,7 @@
 'use client'
 
 import { Button } from '@/components/ui/button'
+import { UserX } from 'lucide-react'
 import { useApiAction } from '@/hooks/useApiAction'
 
 interface Props {
@@ -19,10 +20,12 @@ export default function UnenrollButton({ participantId, playerName }: Props) {
       disabled={loading}
       onClick={() => run(`/api/participants/${participantId}`, {
         method: 'DELETE',
-        confirm: `Remove ${playerName} from the tournament?`,
+        confirm: `Unenroll ${playerName} from the tournament?\n\nThey come off the roster. No games exist yet, so nothing else changes.`,
+        success: `${playerName} unenrolled`,
       })}
     >
-      Remove
+      <UserX className="w-3.5 h-3.5 mr-1" />
+      {loading ? 'Unenrolling…' : 'Unenroll'}
     </Button>
   )
 }

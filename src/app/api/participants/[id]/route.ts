@@ -4,6 +4,8 @@ import { participants, tournaments, games } from '@/lib/db/schema'
 import { requireAdmin } from '@/lib/auth/api'
 import { eq, and, or } from 'drizzle-orm'
 import { regenerateSchedule } from '@/lib/services/regenerateSchedule'
+import { rebuildEloLedger } from '@/lib/services/eloLedger'
+import { withWriteTransaction } from '@/lib/services/writeTransaction'
 import { afterLeagueChange } from '@/lib/cache'
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -38,18 +40,26 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   // 2) Remove them from the roster.
   // 3) Regenerate so the schedule is resized to the new roster — correct matchday count,
   //    games-per-matchday, and byes — preserving the remaining players' played results.
+  // 4) Rebuild ELO if any of the deleted games was rated: the ledger would otherwise keep
+  //    rating changes from games that no longer exist.
   const { userId, tournamentId } = participant
 
-  const deletedGames = await db.delete(games)
-    .where(and(
-      eq(games.tournamentId, tournamentId),
-      or(eq(games.homePlayerId, userId), eq(games.awayPlayerId, userId)),
-    ))
-    .returning({ id: games.id })
-
-  await db.delete(participants).where(eq(participants.id, participantId))
+  // Steps 1 and 2 together, so a failure can't leave someone off the roster with games still on
+  // the books (or the other way round). Regenerate runs its own transaction after.
+  const deletedGames = await withWriteTransaction(async tx => {
+    const deleted = await tx.delete(games)
+      .where(and(
+        eq(games.tournamentId, tournamentId),
+        or(eq(games.homePlayerId, userId), eq(games.awayPlayerId, userId)),
+      ))
+      .returning({ id: games.id, status: games.status })
+    await tx.delete(participants).where(eq(participants.id, participantId))
+    return deleted
+  })
 
   const result = await regenerateSchedule(tournamentId, tournament.startedAt)
+
+  if (tournament.countsForElo && deletedGames.some(g => g.status === 'confirmed')) await rebuildEloLedger()
 
   afterLeagueChange()
   return NextResponse.json({

@@ -7,12 +7,9 @@ import { countdownStep, freezeLeft, timerElapsed } from '@/lib/xmas/types'
 import type { XmasState } from '@/lib/xmas/types'
 
 /**
- * Plays music and sound effects on the TV to match what's on screen:
- *  - the Christmas playlist runs on every screen except an open question or its reveal, where it
- *    pauses (and later carries on where it was) for 3-2-1 beeps, a clock tick each second (sharper
- *    in the last 5), a buzzer at time's up, and a chime when the answer is revealed
- *  - final: a fanfare, then We Wish You a Merry Christmas from the start
- *  - the host's "Pause music" stops the playlist; the sound effects keep playing
+ * Plays sound effects on the TV to match what's on screen: 3-2-1 beeps, a clock tick each second
+ * (sharper in the last 5), a buzzer at time's up, a chime when an answer is revealed, and a
+ * fanfare on the final screen.
  */
 export function useScreenSound(state: XmasState | null, clockOffset: number, on: boolean) {
   const latest = useRef({ state, clockOffset })
@@ -23,28 +20,14 @@ export function useScreenSound(state: XmasState | null, clockOffset: number, on:
     if (!on || !sound) return
     // What has already been played, so each beep or chime sounds once.
     const last = { second: '', stage: '', phase: '', players: -1, timer: '', freeze: '' }
-    let finalTimer: ReturnType<typeof setTimeout> | null = null
-    // On the final screen the music waits for the fanfare to finish.
-    let fanfareDone = false
 
     const step = () => {
       const { state: s, clockOffset: offset } = latest.current
       if (!s) return
       const quiz = s.phase === 'game' ? s.quiz : null
 
-      // ── Music ──
-      if (s.phase !== last.phase) {
-        if (finalTimer) clearTimeout(finalTimer)
-        finalTimer = null
-        fanfareDone = false
-        if (s.phase === 'final') {
-          sound.music(false)
-          sound.fanfare()
-          finalTimer = setTimeout(() => { fanfareDone = true; sound.playTrack('we-wish-you') }, 2600)
-        }
-      }
-      const wantMusic = s.phase === 'final' ? fanfareDone : musicFor(s)
-      sound.music(wantMusic && !s.musicPaused)
+      // ── Final screen: a fanfare ──
+      if (s.phase !== last.phase && s.phase === 'final') sound.fanfare()
 
       // ── Lobby: a pop for each new player ──
       if (s.phase === 'lobby' && last.players >= 0 && s.players.length > last.players) sound.pop()
@@ -137,16 +120,6 @@ export function useScreenSound(state: XmasState | null, clockOffset: number, on:
 
     step()
     const id = setInterval(step, 100)
-    return () => {
-      clearInterval(id)
-      if (finalTimer) clearTimeout(finalTimer)
-      sound.music(false)
-    }
+    return () => clearInterval(id)
   }, [on])
-}
-
-/** Music plays on every screen except while a question is open or being revealed. */
-function musicFor(s: XmasState): boolean {
-  if (s.phase !== 'game' || !s.quiz) return true
-  return s.quiz.stage !== 'question' && s.quiz.stage !== 'reveal'
 }

@@ -32,6 +32,9 @@ const TINTS = [
 
 export default function WhatsNewBanner() {
   const [dismissed, setDismissed] = useState(false)
+  // On a phone the full list would fill the first screen and push this week's game below the fold,
+  // so there it starts folded to the headline; from `sm` up it's always open.
+  const [expanded, setExpanded] = useState(false)
 
   function dismiss() {
     setDismissed(true)
@@ -77,7 +80,7 @@ export default function WhatsNewBanner() {
               </button>
             </div>
 
-            <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
+            <ul className={`mt-4 gap-2.5 sm:grid sm:grid-cols-2 ${expanded ? 'grid' : 'hidden'}`}>
               {WHATS_NEW.items.map((item, i) => (
                 <li
                   key={item.title}
@@ -99,7 +102,12 @@ export default function WhatsNewBanner() {
 
             <div className="mt-4 flex items-center gap-3">
               <Button size="sm" onClick={dismiss} className="font-semibold">Got it</Button>
-              <span className="text-xs text-muted-foreground">You&apos;ll only see this once.</span>
+              {!expanded && (
+                <Button size="sm" variant="outline" onClick={() => setExpanded(true)} className="sm:hidden">
+                  See {WHATS_NEW.items.length} changes
+                </Button>
+              )}
+              <span className={`text-xs text-muted-foreground ${expanded ? '' : 'hidden sm:inline'}`}>You&apos;ll only see this once</span>
             </div>
           </div>
         </div>

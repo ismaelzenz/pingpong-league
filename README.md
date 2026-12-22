@@ -1,8 +1,9 @@
 # 🏓 Zenz Ping Pong League
 
 A web app for running an office ping-pong league: a double round-robin tournament with
-weekly matchdays, self-reported results, a live scoreboard, player profiles, and admin
-tooling for managing the season (including adding players mid-tournament).
+weekly matchdays, self-reported results, a live scoreboard, a lifetime ELO rating, player
+profiles, season recaps, and admin tooling for managing the season (including adding players
+mid-tournament).
 
 > The same content lives in-app on the **How it works** page (`/info`), readable by anyone
 > logged in. Keep this file and that page in sync when behaviour changes.
@@ -13,17 +14,22 @@ tooling for managing the season (including adding players mid-tournament).
 
 - [The format & rules](#the-format--rules)
 - [A participant's day-to-day](#a-participants-day-to-day)
-- [Results: entering & confirming](#results-entering--confirming)
+- [Results: entering & correcting](#results-entering--correcting)
 - [The scoreboard](#the-scoreboard)
 - [Player profiles & head-to-head](#player-profiles--head-to-head)
 - [Matchdays & byes (odd rosters)](#matchdays--byes-odd-rosters)
 - [Catch-up games](#catch-up-games)
+- [ELO ratings & casual games](#elo-ratings--casual-games)
+- [Season recap](#season-recap)
 - [What admins can do](#what-admins-can-do)
 - [Adding a newcomer mid-season](#adding-a-newcomer-mid-season)
 - [Editing a matchday & schedule health](#editing-a-matchday--schedule-health)
 - [Notifications (web push)](#notifications-web-push)
 - [Install on phones (PWA)](#install-on-phones-pwa)
 - [Office wall display (`/display`)](#office-wall-display-display)
+- [Daily tournament (`/dailytournament`)](#daily-tournament-dailytournament)
+- [Theme](#theme)
+- [Christmas games (`/xmas`) — switched off](#christmas-games-xmas--switched-off)
 - [Tech notes](#tech-notes)
 
 ---
@@ -37,8 +43,11 @@ tooling for managing the season (including adding players mid-tournament).
 - **Scoring** — **1 point per set won, plus a 1-point bonus for winning the match.**
   - Win 2–0 → **3 pts** (winner), 0 pts (loser)
   - Win 2–1 → **3 pts** (winner), **1 pt** (loser)
-  - Forfeit → 0 pts and a loss for **both** players (used when a game went unplayed and wasn't postponed).
-- **Standings tiebreakers** — points, then victories, then sets won, then fewest sets lost.
+  - Forfeit → 0 pts and a **0–2 loss** for **both** players (used when a game went unplayed and
+    wasn't postponed). The 0–2 counts in the set totals, so a no-show dents set difference like a
+    real loss.
+- **Standings tiebreakers** — points, then having played at all, then victories, then fewer
+  forfeits, then set difference, then sets won, then name (A→Z).
 
 ### Number of matchdays
 
@@ -56,40 +65,46 @@ tooling for managing the season (including adding players mid-tournament).
 > adds any latecomers.
 
 1. **Log in** and land on your **dashboard**.
-2. You'll see two lists of your games:
-   - **⏳ Catch-up games** — overdue or backlog games you should play as soon as possible.
+2. You'll see:
+   - an **orange banner** when you owe an overdue game — tap it to open that game,
+   - **This week** — your matchday game (or that you rest) and how far the league has got,
+   - **⏳ Catch-up games** — overdue or backlog games you should play as soon as possible,
    - **My upcoming games** — what's coming next.
-3. **Play your match** during its week (catch-up games can be played anytime).
-4. **Report the result**: one of the two players enters the score, the other confirms it.
+3. **Play your match** during its week (catch-up games can be played anytime, and future games can
+   be played early).
+4. **Enter the result**: either player taps who won and how. It counts immediately.
 5. Check the **Scoreboard** to see where you stand, and click anyone's **avatar** to see their
-   stats and your **head-to-head** record.
+   stats and your **head-to-head** record. **My games** (in the nav) lists all of yours, with how
+   many weeks each overdue game is behind.
 
-That's the whole loop: play → report → confirm → repeat.
+That's the whole loop: play → enter → repeat.
 
 ---
 
-## Results: entering & confirming
+## Results: entering & correcting
 
-- Either player can **enter** the result of a pending game (you can't enter a result for a
-  matchday whose week hasn't started yet).
-- The result then shows as **Awaiting confirmation**. The **other** player must **confirm**
-  it (you can't confirm a result you entered yourself).
-- If the score is wrong, the other player can **dispute** it, which clears it back to pending
-  so it can be re-entered.
+- Either player can **enter** the result of a pending or postponed game: pick who won and how
+  (2–0 or 2–1), then confirm. That includes future matchdays — if you're both free, play ahead.
+- The result **counts immediately**: the scoreboard and both ELO ratings update, and the opponent
+  gets a push. There's no approval step any more.
+- If the score is wrong, either player taps **Wrong score? Report it** on the game page and picks the
+  right one. It replaces the recorded score straight away and notifies the other player.
 - Either player (or an admin) can **postpone** a pending game.
-- Once **confirmed**, the result is final and the scoreboard updates automatically.
+- Admins can also correct any result or forfeit a game from its page.
 
-**Game statuses:** `pending` → `result_entered` (awaiting confirmation) → `confirmed`.
-Also `postponed` and `forfeited`.
+**Game statuses:** `pending` → `confirmed`. Also `postponed` and `forfeited`. (`result_entered`
+is a leftover from the old confirm step; no game uses it.)
 
 ---
 
 ## The scoreboard
 
-A live table of every participant, sorted by points (then victories, then sets won, then fewest sets lost). Columns:
-GP (games played), W (victories), L (losses), SW (sets won), SL (sets lost), Pts. It's
-recomputed from confirmed/forfeited games every time it's viewed — there's no stored total to
-get out of sync.
+A live table of every participant, sorted by points and the tiebreakers above. Columns: Form
+(last five results, W/L/F), GP (games played), W (victories), L (losses), SW (sets won), SL (sets
+lost), +/− (set difference), **Pts/G** (points per game played — mid-season people have played
+different numbers of games, so this compares them like for like), and Pts. A phone shows W–L and
+Pts, with the form under each name. It's computed from confirmed/forfeited games — there's no
+stored total to get out of sync.
 
 ---
 
@@ -104,7 +119,8 @@ their profile, which shows:
 - Their **past results**.
 
 Clicking your own avatar takes you to **My profile**, where you can edit your name, pick an
-avatar colour, and change your password.
+avatar colour (one of the quick picks, or **any colour** from the custom picker), and change your
+password. Your avatar colour is also your line's colour on the ELO chart.
 
 ---
 
@@ -133,9 +149,52 @@ played" count or its bye list.
 
 ---
 
+## ELO ratings & casual games
+
+Alongside the per-season league table, every player has one **lifetime ELO rating** (the **ELO**
+page). Everyone starts at 1000.
+
+- **What counts:** every confirmed league game from seasons flagged *Count for ELO* (all real
+  seasons, finished ones included), plus every **casual game** logged on the ELO page. Forfeits
+  don't count — a no-show has no winner.
+- **The maths:** standard ELO with K = 32. A side is rated on its players' **average** rating. The
+  points the winners gain are exactly what the losers give up, split evenly within each side (so in
+  a 2 v 3 each winner gets half the pot and each loser pays a third). Only **who won** moves a
+  rating: 2–0 and 2–1 are worth the same.
+- **Casual games:** tap **Record a game** at the top of the ELO page, build two sides of any size
+  from everyone with an account, and tap **Side A won** or **Side B won** — no score, since only
+  the winner counts. Either a player in the game or an admin can swap the winner or delete it later
+  ("Wrong?" on its row in the Games tab).
+- **The page** has two tabs: **Ratings** (your rating, the rating-over-time chart, the ELO table)
+  and **Games** (the ledger of every rated game and what it did to each rating — the latest 400;
+  casual games show "beat" instead of a score).
+
+The rating maths lives in `src/lib/domain/elo.ts`; keeping the ledger in step with results in
+`src/lib/services/eloLedger.ts`.
+
+---
+
+## Season recap
+
+When an admin ends a season, `/recap` shows its podium, the champion and the season awards
+(most improved, on fire, the destroyer, clutch, best win rate, the wall, …). Past seasons are
+listed under it. The dashboard links to the latest recap between seasons.
+
+---
+
 ## What admins can do
 
-From the **Admin panel**:
+From the **Admin panel**, which has three tabs (`/admin?tab=season|players|tools`):
+
+- **Season** — tournaments, the live season's actions, ELO toggle, the What's new banner, creating
+  and finishing seasons.
+- **Players** — one list of every account: whether they're in the tournament, plus reset password
+  and the removal actions (*Unenroll* during registration, *Eliminate* during a season, *Mark as
+  left* to archive an ex-member, *Delete* for accounts with no league or ELO games). Adding players mid-season and
+  the invite link live here too.
+- **Tools** — the office display and ELO board, the daily tournament, and the Christmas games.
+
+What each action does:
 
 - **Create a tournament** — opens registration. While it's open, players can **join themselves**
   (a "Join the tournament" button on their dashboard), and admins can also add players manually.
@@ -153,7 +212,8 @@ From the **Admin panel**:
 - **Forfeit unplayed games** — marks still-**pending** games from past matchdays as forfeited
   (0 pts, a loss for both players). Postponed games are left alone — they're meant to be caught up.
 - **End tournament** — marks the season finished (read-only afterwards).
-- **Cancel tournament** — during registration only, discards it.
+- **Delete tournament** — discards a tournament in registration, or a finished one (its games go
+  with it). An active season can't be deleted; end it first.
 - **Correct a confirmed result** — admins can fix the score of an already-confirmed/forfeited
   game from its page; the scoreboard recalculates.
 - **Reset a player's password** and **edit future matchday line-ups** (next sections).
@@ -225,9 +285,8 @@ another"), so Regenerate is the reliable one-click repair.
 Players enable push notifications from **My profile → Notifications**, where they can **toggle
 each type on/off individually**. Notifications fire when:
 
-- an opponent **enters a result** for you to confirm,
-- your result is **confirmed**,
-- your result is **disputed** (and needs re-entering),
+- an opponent **enters the result** of one of your games,
+- an opponent **corrects** a result that was already recorded,
 - one of your games is **postponed**,
 - the **weekly reminder** (Thursday) if you still haven't played that week's game, and
 - a **tournament you're in officially starts** — this one is always on (not a per-type toggle).
@@ -257,7 +316,31 @@ movement**, **this week's fixtures** (played + still to play), and a **"fun wall
 tiles (🔥 on fire, 🧨 the destroyer, 👑 best win rate, 🎯 clutch). It's **fully public** (no login,
 so a TV can show it) and refreshes itself **every 60s** — just open `/display` on the screen.
 Compute lives in `src/lib/data/display.ts`; the page is `src/app/display/page.tsx` and is allow-listed
-in `src/proxy.ts` (Next 16's name for middleware).
+in `src/proxy.ts` (Next 16's name for middleware). Because it's public, it carries names and
+avatar colours only — never emails. `/display/elo/ranks` is the matching ELO board.
+
+## Daily tournament (`/dailytournament`)
+
+A quick one-off league or knockout (singles or doubles) for a lunch or after-work session, with
+league members or guests. It runs entirely in the browser and never touches the official season
+or ELO. Open it from the account menu or Admin → Tools.
+
+## Theme
+
+Light, dark or **System** (follows the device), picked with the switch in the top bar. System is the
+default for anyone who hasn't chosen.
+
+## Christmas games (`/xmas`) — switched off
+
+The 2026 office Christmas games (teams, a TV slideshow, quiz rounds; players joined by name). They
+are **turned off**: `XMAS_ENABLED` in `src/lib/features.ts` is `false`, so the pages and
+`/api/xmas/*` answer 404 and the Admin → Tools buttons show disabled. The code stays for next year.
+To run them again:
+
+1. Set `XMAS_ENABLED = true` in `src/lib/features.ts`.
+2. Run `npm run db:xmas` (and `db:xmas:prod`) if the xmas tables don't exist yet.
+
+The TV plays sound effects only (made in the browser); the background music was removed.
 
 ## Tech notes
 
@@ -288,20 +371,25 @@ in `src/proxy.ts` (Next 16's name for middleware).
     (`gameStatus` — `isFinished()` / `isUnplayed()`), ELO maths (`elo`), schedules, notification
     types, the "what's new" note.
   - `data/` — reads for pages, cached: `tournaments`, `standings`, `scoreboard`, `recap`,
-    `display`, `elo` (the ELO tables and charts).
+    `display`, `elo` (the ELO tables and charts), `dashboard` (the home page's games and cards).
   - `services/` — writes and side effects: `eloLedger` (keeping ELO in step with results),
     `regenerateSchedule`, `push`, `settings`.
   - `auth/` — `session` (`requireSession()` / `requireAdminSession()` for pages,
     `establishSession()` for login), `api` (`requireUser()` / `requireAdmin()` for API routes),
     `admins`, and `sessionConfig` (the cookie settings, shared with `src/proxy.ts`).
   - Top level: `db/` (schema, client, migrations), `cache.ts`, `http.ts` (`readJson()` — parse a
-    request body or return a 400), `dates.ts` (`todayISO()` in Amsterdam time, `shortDate()`, …),
-    `utils.ts` (`cn()`, `getInitials()`, `medal()`, `showElo()` / `showDelta()`).
+    request body or return a 400), `dates.ts` (`todayISO()` in Amsterdam time, `shortDate()`,
+    `overdueLabel()`, …), `features.ts` (code-level on/off switches), `utils.ts` (`cn()`,
+    `getInitials()`, `isLightColour()`, `medal()`, `showElo()` / `showDelta()`).
+  - Writes that must not half-apply go through `withWriteTransaction()` in
+    `services/writeTransaction.ts` (one writer at a time, retried on SQLITE_BUSY).
+  - **Dates** read month first everywhere: "Jun 3", "Oct 26 – 30".
 - **`src/components/`** is grouped by feature: `admin/`, `game/`, `elo/`, `player/`, `profile/`,
   `recap/`, `display/` (the wall board), `dailytournament/`, `layout/` (nav, `AuthShell`, theme,
   service worker), `common/` and `ui/` (Base UI primitives). Import via the `@/` alias.
 - **Reuse these instead of re-implementing:**
-  - `common/SectionCard` (a titled card section), `common/BackLink`, `common/EmptyState`,
+  - `common/SectionCard` (a titled card section), `common/TabLinks` (URL-driven tabs),
+    `common/BackLink`, `common/EmptyState`, `player/FormDots` (W/L/F result dots),
     `common/ResultChip` (W/L), `common/DeltaText` (+12 / −8), `common/RankMovement` (▲ / ▼).
   - `game/GameStatusBadge`, `game/OutcomeButton` + `game/ConfirmResultPanel` (entering a score),
     `player/PlayerStatsCard`, `player/PlayerAvatar`, `layout/AuthShell` (signed-out pages).

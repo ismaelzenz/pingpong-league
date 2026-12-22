@@ -15,7 +15,7 @@ export default function MatchdayList({ rows, before, months = false }: {
 }) {
   if (rows.length === 0) return null
   const monthOf = (r: MatchdayRowData) =>
-    r.weekStart ? new Date(r.weekStart).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : ''
+    r.weekStart ? new Date(r.weekStart).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : ''
 
   return (
     <Card className="py-0 gap-0 divide-y overflow-hidden">

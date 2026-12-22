@@ -4,9 +4,7 @@ import { and, desc, eq, gt, inArray, notExists, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { buildLedger, compareRatable, type RatableGame, type EloSource } from '@/lib/domain/elo'
 
-
-/** The app's database, or a transaction on it — so the rebuild can read inside its own transaction. */
-type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
+import { withWriteTransaction, type Executor } from '@/lib/services/writeTransaction'
 
 /**
  * Keeping the ELO ledger (`elo_history`) in step with the games: gathering every rated game,
@@ -128,7 +126,7 @@ function normaliseTs(ts: string): string {
  */
 export async function rebuildEloLedger(): Promise<{ games: number; entries: number }> {
   // One write transaction around the read *and* the swap, so a rebuild that dies halfway rolls
-  // back to the old ledger rather than leaving it empty (see `withWriteTransaction`).
+  // back to the old ledger rather than leaving it empty (see `lib/services/writeTransaction.ts`).
   const entries = await withWriteTransaction(async tx => {
     const built = buildLedger(await collectRatableGames(tx))
     await tx.delete(eloHistory)
@@ -141,35 +139,6 @@ export async function rebuildEloLedger(): Promise<{ games: number; entries: numb
   // Games rated, counted properly: a 1v1 makes two entries but a 4v4 makes eight, so entries/2
   // stopped being the game count the moment team games existed.
   return { games: new Set(entries.map(e => `${e.source}:${e.refId}`)).size, entries: entries.length }
-}
-
-/**
- * Run `work` in a write transaction, one writer at a time.
- *
- * libSQL runs write transactions one at a time, so two results submitted together update the
- * ledger in turn — each reading a snapshot that already holds the other's game — instead of
- * interleaving and colliding on the ledger's unique key. But "one at a time" means the second
- * writer is refused with SQLITE_BUSY rather than queued, so the queueing happens here: back off and
- * retry. The work is a handful of statements, so the wait is short; giving up after ~3s still
- * surfaces a database that is genuinely stuck.
- */
-async function withWriteTransaction<T>(work: (tx: Executor) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await db.transaction(work, { behavior: 'immediate' })
-    } catch (e) {
-      if (attempt >= 5 || !isBusy(e)) throw e
-      await new Promise(r => setTimeout(r, 100 * 2 ** attempt))
-    }
-  }
-}
-
-/** Whether an error is libSQL refusing a write because another transaction holds the lock. */
-function isBusy(e: unknown): boolean {
-  for (let cur = e; cur instanceof Error; cur = cur.cause) {
-    if ((cur as { code?: unknown }).code === 'SQLITE_BUSY' || cur.message.includes('SQLITE_BUSY')) return true
-  }
-  return false
 }
 
 /**

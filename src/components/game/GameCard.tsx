@@ -35,6 +35,11 @@ export default function GameCard({ game, currentUserId, className }: Props) {
   const hasResult = game.homeSets !== null && game.awaySets !== null
 
   const isParticipant = currentUserId === game.homePlayerId || currentUserId === game.awayPlayerId
+  // Name order on the card: you first when it's your game, otherwise home first.
+  const youAway = currentUserId === game.awayPlayerId
+  const [first, second] = youAway ? [game.awayPlayer, game.homePlayer] : [game.homePlayer, game.awayPlayer]
+  const [firstId, secondId] = youAway ? [game.awayPlayerId, game.homePlayerId] : [game.homePlayerId, game.awayPlayerId]
+  const [firstSets, secondSets] = youAway ? [game.awaySets, game.homeSets] : [game.homeSets, game.awaySets]
   const unplayed = isUnplayed(game.status)
 
   // Playing ahead is allowed, so a not-yet-started matchday doesn't hide the prompt — it only
@@ -52,19 +57,24 @@ export default function GameCard({ game, currentUserId, className }: Props) {
       <CardContent className="pt-4 pb-3 flex-1 flex flex-col justify-center">
         <div className="flex items-center justify-between gap-2">
           {/* Both players' avatars, overlapping — the same colours as the standings, so a card is
-              recognisable at a glance before reading the names. */}
+              recognisable at a glance before reading the names. Your own games read "You vs …",
+              you first, the same as My games and the This week card. */}
           <div className="flex -space-x-2 shrink-0">
-            <PlayerAvatar name={game.homePlayer?.name} avatarColor={game.homePlayer?.avatarColor} className="h-8 w-8 ring-2 ring-card" fallbackClassName="text-[11px]" />
-            <PlayerAvatar name={game.awayPlayer?.name} avatarColor={game.awayPlayer?.avatarColor} className="h-8 w-8 ring-2 ring-card" fallbackClassName="text-[11px]" />
+            <PlayerAvatar name={first?.name} avatarColor={first?.avatarColor} className="h-8 w-8 ring-2 ring-card" fallbackClassName="text-[11px]" />
+            <PlayerAvatar name={second?.name} avatarColor={second?.avatarColor} className="h-8 w-8 ring-2 ring-card" fallbackClassName="text-[11px]" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="font-medium text-sm truncate">
-              <PlayerLink userId={game.homePlayerId} currentUserId={currentUserId} className={`relative z-10 hover:underline ${game.homePlayerId === currentUserId ? 'text-primary' : ''}`}>
-                {game.homePlayer?.name ?? '—'}
-              </PlayerLink>
+              {isParticipant ? (
+                <span className="text-primary">You</span>
+              ) : (
+                <PlayerLink userId={firstId} currentUserId={currentUserId} className="relative z-10 hover:underline">
+                  {first?.name ?? '—'}
+                </PlayerLink>
+              )}
               <span className="text-muted-foreground font-normal"> vs </span>
-              <PlayerLink userId={game.awayPlayerId} currentUserId={currentUserId} className={`relative z-10 hover:underline ${game.awayPlayerId === currentUserId ? 'text-primary' : ''}`}>
-                {game.awayPlayer?.name ?? '—'}
+              <PlayerLink userId={secondId} currentUserId={currentUserId} className="relative z-10 hover:underline">
+                {second?.name ?? '—'}
               </PlayerLink>
             </p>
             <p className="text-xs text-muted-foreground">
@@ -80,10 +90,11 @@ export default function GameCard({ game, currentUserId, className }: Props) {
           <div className="flex items-center gap-2 shrink-0">
             {hasResult && (
               <span className="text-sm font-mono font-bold">
-                {game.homeSets} – {game.awaySets}
+                {firstSets} – {secondSets}
               </span>
             )}
-            <GameStatusBadge status={game.status} look="card" />
+            {/* On your own game "Pending" says nothing the Enter-result button and the deadline don't. */}
+            {!(isParticipant && game.status === 'pending') && <GameStatusBadge status={game.status} look="card" />}
           </div>
         </div>
         {canEnter && (due ? (

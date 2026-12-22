@@ -102,7 +102,10 @@ export default function RecentGames({ playerId, viewerId, elo, league }: {
                   {g.casual && <span className="text-xs text-muted-foreground"> · ELO game</span>}
                   {g.forfeit && <span className="text-xs text-muted-foreground"> · forfeit</span>}
                 </span>
-                <span className="shrink-0 font-mono font-semibold tabular-nums">{g.mySets}–{g.oppSets}</span>
+                <span className="shrink-0 font-mono font-semibold tabular-nums">
+                  {/* Casual games record only the winner: the W/L chip already says it. */}
+                  {g.casual ? <span className="font-sans font-normal text-muted-foreground">—</span> : `${g.mySets}–${g.oppSets}`}
+                </span>
                 <span className="w-9 shrink-0 text-right text-xs">
                   {g.delta != null ? <DeltaText value={g.delta} /> : <span className="text-muted-foreground">—</span>}
                 </span>

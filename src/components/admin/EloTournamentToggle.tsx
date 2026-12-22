@@ -55,7 +55,7 @@ export default function EloTournamentToggle({ tournamentId, countsForElo, eloCou
           <p className="text-xs text-muted-foreground">
             {countsForElo
               ? eloCountsFrom
-                ? `Results count toward lifetime ELO ratings, from ${new Date(eloCountsFrom).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} onward.`
+                ? `Results count toward lifetime ELO ratings, from ${new Date(eloCountsFrom).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })} onward.`
                 : 'Results count toward players’ lifetime ELO ratings.'
               : 'Results are ignored by ELO — use this for a test or bug-repro season.'}
           </p>

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { users, participants, games, pushSubscriptions, notificationPrefs, passwordResetTokens } from '@/lib/db/schema'
+import { users, participants, games, pushSubscriptions, notificationPrefs, passwordResetTokens, eloGames, eloGamePlayers, eloHistory } from '@/lib/db/schema'
 import { requireAdmin } from '@/lib/auth/api'
 import { isAdmin } from '@/lib/auth/admins'
 import { eq, or } from 'drizzle-orm'
 import { afterLeagueChange } from '@/lib/cache'
+import { withWriteTransaction } from '@/lib/services/writeTransaction'
 import { readJson } from '@/lib/http'
 
 // Permanently delete a member's account (login + all their data). Admin only. Refuses accounts
@@ -32,14 +33,32 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     )
   }
 
-  // No game history — safe to delete. Clear references, then the user.
-  await db.update(games).set({ submittedBy: null }).where(eq(games.submittedBy, userId))
-  await db.update(games).set({ confirmedBy: null }).where(eq(games.confirmedBy, userId))
-  await db.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId))
-  await db.delete(notificationPrefs).where(eq(notificationPrefs.userId, userId))
-  await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId))
-  await db.delete(participants).where(eq(participants.userId, userId))
-  await db.delete(users).where(eq(users.id, userId))
+  // Casual ELO games are history too: they're in other players' ratings, and the database won't
+  // let the account go while those rows point at it. Archive such a player instead.
+  const [inCasual, inLedger, loggedCasual] = await Promise.all([
+    db.select({ id: eloGamePlayers.id }).from(eloGamePlayers).where(eq(eloGamePlayers.userId, userId)).limit(1),
+    db.select({ id: eloHistory.id }).from(eloHistory).where(eq(eloHistory.userId, userId)).limit(1),
+    db.select({ id: eloGames.id }).from(eloGames).where(eq(eloGames.submittedBy, userId)).limit(1),
+  ])
+  if (inCasual.length || inLedger.length || loggedCasual.length) {
+    return NextResponse.json(
+      { error: `${user.name} has ELO history, which other players' ratings depend on. Use Mark as left instead.` },
+      { status: 400 },
+    )
+  }
+
+  // No game history — safe to delete. Clear every reference to them, then the user, all at once.
+  await withWriteTransaction(async tx => {
+    await tx.update(games).set({ submittedBy: null }).where(eq(games.submittedBy, userId))
+    await tx.update(games).set({ confirmedBy: null }).where(eq(games.confirmedBy, userId))
+    await tx.update(games).set({ correctedBy: null }).where(eq(games.correctedBy, userId))
+    await tx.update(eloGames).set({ correctedBy: null }).where(eq(eloGames.correctedBy, userId))
+    await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.userId, userId))
+    await tx.delete(notificationPrefs).where(eq(notificationPrefs.userId, userId))
+    await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId))
+    await tx.delete(participants).where(eq(participants.userId, userId))
+    await tx.delete(users).where(eq(users.id, userId))
+  })
 
   afterLeagueChange()
   return NextResponse.json({ ok: true })

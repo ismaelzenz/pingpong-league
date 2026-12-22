@@ -211,7 +211,7 @@ export default async function MatchdaysPage() {
 
       {played.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Played</h2>
+          <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Past weeks</h2>
           <MatchdayList rows={played.slice(0, SHOW_PLAYED)} before={featured} />
           {played.length > SHOW_PLAYED && (
             <Disclosure label={`Show ${played.length - SHOW_PLAYED} earlier matchdays`}>

@@ -1,5 +1,5 @@
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { cn, getInitials } from '@/lib/utils'
+import { cn, getInitials, isLightColour } from '@/lib/utils'
 
 interface Props {
   name: string | null | undefined
@@ -15,7 +15,7 @@ export default function PlayerAvatar({ name, avatarColor, className, fallbackCla
   return (
     <Avatar className={className}>
       <AvatarFallback
-        className={cn(avatarColor && 'text-white', fallbackClassName)}
+        className={cn(avatarColor && (isLightColour(avatarColor) ? 'text-slate-900' : 'text-white'), fallbackClassName)}
         style={{ backgroundColor: avatarColor ?? undefined }}
       >
         {getInitials(name)}

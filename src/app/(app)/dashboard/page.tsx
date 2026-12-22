@@ -1,9 +1,8 @@
 import Link from 'next/link'
 import { requireSession, getCurrentUser } from '@/lib/auth/session'
 import { db } from '@/lib/db'
-import { participants, games, users, matchdays } from '@/lib/db/schema'
-import { eq, or, inArray, and, gte } from 'drizzle-orm'
-import { alias } from 'drizzle-orm/sqlite-core'
+import { participants, users } from '@/lib/db/schema'
+import { eq } from 'drizzle-orm'
 import { buttonVariants } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -16,18 +15,14 @@ import EmptyState from '@/components/common/EmptyState'
 import WhatsNewBanner from '@/components/layout/WhatsNewBanner'
 import { shouldShowWhatsNew } from '@/lib/domain/whatsNew'
 import { SETTINGS, getBoolSetting } from '@/lib/services/settings'
-import { computeStandingsWithMovement } from '@/lib/data/standings'
+import { loadActiveDashboard } from '@/lib/data/dashboard'
 import { getLiveTournament } from '@/lib/data/tournaments'
 import { getLatestFinishedTournament, computeRecap } from '@/lib/data/recap'
-import { todayISO } from '@/lib/dates'
 import { ChevronRight } from 'lucide-react'
-import { UNPLAYED_STATUSES, isFinished, isUnplayed } from '@/lib/domain/gameStatus'
 import StandingsTable from '@/components/scoreboard/StandingsTable'
 import SectionCard from '@/components/common/SectionCard'
 import ShowMoreList from '@/components/common/ShowMoreList'
 import ThisWeekCard from '@/components/matchday/ThisWeekCard'
-import type { MatchdayRowData, MyMatchday } from '@/components/matchday/MatchdayRow'
-import { perspective } from '@/lib/domain/gameResult'
 
 export const dynamic = 'force-dynamic'
 
@@ -156,104 +151,13 @@ export default async function DashboardPage() {
     )
   }
 
-  // Active tournament. Everything below is independent, so it goes out in one parallel batch.
-  const today = todayISO()
-  const homeUser = alias(users, 'home_user')
-  const awayUser = alias(users, 'away_user')
-  const [myPendingGames, scores, weekGames] = await Promise.all([
-    db.select({
-      game: games,
-      homePlayer: { id: homeUser.id, name: homeUser.name, email: homeUser.email, avatarColor: homeUser.avatarColor },
-      awayPlayer: { id: awayUser.id, name: awayUser.name, email: awayUser.email, avatarColor: awayUser.avatarColor },
-      matchday: { number: matchdays.number, weekStart: matchdays.weekStart, weekEnd: matchdays.weekEnd },
-    })
-      .from(games)
-      .leftJoin(homeUser, eq(homeUser.id, games.homePlayerId))
-      .leftJoin(awayUser, eq(awayUser.id, games.awayPlayerId))
-      .leftJoin(matchdays, eq(matchdays.id, games.matchdayId))
-      .where(and(
-        eq(games.tournamentId, tournament.id),
-        or(eq(games.homePlayerId, session.userId), eq(games.awayPlayerId, session.userId)),
-        inArray(games.status, [...UNPLAYED_STATUSES])
-      ))
-      // Explicit, so "the game to play next" below doesn't depend on whichever index SQLite uses.
-      .orderBy(games.id),
-    computeStandingsWithMovement(tournament.id),
-    // The featured matchday's regular games, both players joined: the matchday in progress or,
-    // between matchdays, the next to start — the earliest whose week hasn't ended. The subquery
-    // picks it, so there's no separate "which matchday" round trip.
-    db.select({
-      game: games,
-      md: { id: matchdays.id, number: matchdays.number, weekStart: matchdays.weekStart, weekEnd: matchdays.weekEnd },
-      homeName: homeUser.name, homeColor: homeUser.avatarColor, awayName: awayUser.name, awayColor: awayUser.avatarColor,
-    })
-      .from(games)
-      .innerJoin(matchdays, eq(matchdays.id, games.matchdayId))
-      .leftJoin(homeUser, eq(homeUser.id, games.homePlayerId))
-      .leftJoin(awayUser, eq(awayUser.id, games.awayPlayerId))
-      .where(and(
-        inArray(games.matchdayId, db.select({ id: matchdays.id }).from(matchdays)
-          .where(and(eq(matchdays.tournamentId, tournament.id), gte(matchdays.weekEnd, today)))
-          .orderBy(matchdays.weekStart)
-          .limit(1)),
-        eq(games.isCatchUp, false),
-      )),
-  ])
-
-  const enrichedGames = myPendingGames.map(row => ({
-    ...row.game, homePlayer: row.homePlayer, awayPlayer: row.awayPlayer, matchday: row.matchday,
-    weekStart: row.matchday?.weekStart ?? null, weekEnd: row.matchday?.weekEnd ?? null,
-  }))
-
-  // The featured matchday, shown in its own card: who you play (or played, or that you rest) and how
-  // far the league has got through it. Its game is left out of the lists below.
-  const featured = weekGames[0]?.md ?? null
-  const meEntry = scores.find(s => s.userId === session.userId)
-  const myWeek = weekGames.find(r => r.game.homePlayerId === session.userId || r.game.awayPlayerId === session.userId)
-  let mine: MyMatchday | undefined
-  if (meEntry && featured) {
-    if (myWeek) {
-      const g = myWeek.game
-      const isHome = g.homePlayerId === session.userId
-      const p = isFinished(g.status) ? perspective(g, session.userId) : null
-      mine = {
-        resting: false,
-        me: { name: meEntry.name, avatarColor: meEntry.avatarColor },
-        opponent: isHome ? { name: myWeek.awayName ?? '—', avatarColor: myWeek.awayColor } : { name: myWeek.homeName ?? '—', avatarColor: myWeek.homeColor },
-        result: p ? { won: p.won, mySets: p.mySets, oppSets: p.oppSets, forfeited: p.forfeited } : undefined,
-      }
-    } else {
-      mine = { resting: true }
-    }
-  }
-  const featuredRow: MatchdayRowData | null = featured && {
-    id: featured.id, number: featured.number, weekStart: featured.weekStart, weekEnd: featured.weekEnd,
-    total: weekGames.length,
-    played: weekGames.filter(r => isFinished(r.game.status)).length,
-    past: false, hasIssue: false, mine,
-  }
-
-  // Catch-up = explicit backlog games (a newcomer's owed games) plus any regular game whose
-  // matchday has already started but is still unplayed — except the featured matchday's, which
-  // has its own card.
-  const catchUpGames = enrichedGames
-    .filter(g => g.isCatchUp || (g.weekStart && g.weekStart <= today && g.matchdayId !== featured?.id))
-    .sort((a, b) => (a.matchday?.number ?? 0) - (b.matchday?.number ?? 0))
-  const upcomingGames = enrichedGames
-    .filter(g => !g.isCatchUp && (!g.weekStart || g.weekStart > today) && g.matchdayId !== featured?.id)
-    .sort((a, b) => (a.matchday?.number ?? 0) - (b.matchday?.number ?? 0))
-    .slice(0, 4)
-
-  // An owed game is the one thing more urgent than this week's — it gets the banner on top.
-  const opponentName = (g: (typeof enrichedGames)[number]) =>
-    g.homePlayerId === session.userId ? (g.awayPlayer?.name ?? '—') : (g.homePlayer?.name ?? '—')
-  const overdue = enrichedGames.find(g =>
-    isUnplayed(g.status) &&
-    (g.isCatchUp || (g.weekEnd != null && g.weekEnd < today)))
+  // Active tournament.
+  const { today, scores, meEntry, featured, featuredRow, myWeekGameId, catchUpGames, upcomingGames, overdue } =
+    await loadActiveDashboard(tournament.id, session.userId)
 
   let nextAction: { emoji: string; title: string; detail: string; gameId: number; tone: string } | null = null
   if (overdue) {
-    nextAction = { emoji: '⏳', title: 'You have a game to catch up on', detail: `Play ${opponentName(overdue)} as soon as you can.`, gameId: overdue.id, tone: 'ring-orange-400 bg-orange-50 dark:ring-orange-500/80 dark:bg-orange-500/15' }
+    nextAction = { emoji: '⏳', title: 'You have a game to catch up on', detail: `Play ${overdue.opponentName} as soon as you can.`, gameId: overdue.gameId, tone: 'ring-orange-400 bg-orange-50 dark:ring-orange-500/80 dark:bg-orange-500/15' }
   }
 
   // The game in the banner above isn't repeated in the list below it.
@@ -290,7 +194,7 @@ export default async function DashboardPage() {
           row={featuredRow}
           label={featured.weekStart && featured.weekStart <= today ? 'This week' : 'Next up'}
           me={meEntry ? { name: meEntry.name, avatarColor: meEntry.avatarColor } : null}
-          gameId={myWeek?.game.id ?? null}
+          gameId={myWeekGameId}
         />
       )}
 
@@ -321,9 +225,9 @@ export default async function DashboardPage() {
             <Link href="/my-games" className="text-sm text-primary hover:underline">View all</Link>
           </div>
           {upcomingGames.length > 0 ? (
-            <div className="flex-1 flex flex-col gap-3">
+            <div className="flex flex-col gap-3">
               {upcomingGames.map(game => (
-                <GameCard key={game.id} game={game} currentUserId={session.userId} className="flex-1" />
+                <GameCard key={game.id} game={game} currentUserId={session.userId} />
               ))}
             </div>
           ) : (

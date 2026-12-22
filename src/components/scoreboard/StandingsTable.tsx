@@ -34,7 +34,7 @@ interface Props {
   stickyHeader?: boolean
 }
 
-type Col = 'form' | 'gp' | 'w' | 'l' | 'sw' | 'sl' | 'diff' | 'wl'
+type Col = 'form' | 'gp' | 'w' | 'l' | 'sw' | 'sl' | 'diff' | 'ppg' | 'wl'
 
 const HEAD: Record<Col, { label: string; title: string }> = {
   form: { label: 'Form', title: 'Last 5 results, newest on the right' },
@@ -44,6 +44,9 @@ const HEAD: Record<Col, { label: string; title: string }> = {
   sw: { label: 'SW', title: 'Sets won' },
   sl: { label: 'SL', title: 'Sets lost' },
   diff: { label: '+/−', title: 'Set difference' },
+  // Mid-season people have played different numbers of games, so points alone flatter whoever has
+  // played most; points per game compares them like for like.
+  ppg: { label: 'Pts/G', title: 'Points per game played' },
   wl: { label: 'W–L', title: 'Wins–losses' },
 }
 
@@ -51,7 +54,7 @@ const HEAD: Record<Col, { label: string; title: string }> = {
 const LAYOUT: Record<'full' | 'compact' | 'tv', Partial<Record<Col, string>>> = {
   full: {
     form: 'hidden sm:table-cell', gp: 'hidden sm:table-cell', w: 'hidden sm:table-cell', l: 'hidden sm:table-cell',
-    sw: 'hidden md:table-cell', sl: 'hidden md:table-cell', diff: 'hidden sm:table-cell', wl: 'sm:hidden',
+    sw: 'hidden md:table-cell', sl: 'hidden md:table-cell', diff: 'hidden sm:table-cell', ppg: 'hidden sm:table-cell', wl: 'sm:hidden',
   },
   compact: { form: 'hidden sm:table-cell', w: 'hidden sm:table-cell', l: 'hidden sm:table-cell', wl: 'sm:hidden' },
   tv: { form: '', gp: '', w: '', l: '', sw: '', sl: '', diff: '' },
@@ -77,7 +80,7 @@ const STYLE = {
     loss: 'text-red-500',
     pts: 'pr-4 text-lg font-bold',
     ptsHead: 'pr-4 text-foreground',
-    dot: 'h-2 w-2',
+    dot: 'h-3.5 w-3.5 text-[8px]',
   },
   tv: {
     table: 'w-full h-full',
@@ -96,7 +99,7 @@ const STYLE = {
     loss: 'text-red-400 font-semibold',
     pts: 'pr-[1.6vh] text-[2.4vh] font-black',
     ptsHead: 'pr-[1.6vh] font-bold',
-    dot: 'h-[1vh] w-[1vh]',
+    dot: 'h-[1.8vh] w-[1.8vh] text-[1.1vh]',
   },
 }
 
@@ -129,6 +132,7 @@ export default function StandingsTable({
       case 'sw': return e.setsWon
       case 'sl': return e.setsLost
       case 'diff': return <span className={diff > 0 ? '' : s.muted}>{diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : '0'}</span>
+      case 'ppg': return <span className={s.muted}>{e.gamesPlayed > 0 ? (e.points / e.gamesPlayed).toFixed(2) : '—'}</span>
       case 'wl': return <><span className={s.win}>{e.victories}</span><span className={s.muted}>–</span><span className={s.loss}>{e.losses}</span></>
     }
   }

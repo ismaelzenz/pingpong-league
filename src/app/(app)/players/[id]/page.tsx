@@ -20,7 +20,10 @@ import PlayerStatsCard from '@/components/player/PlayerStatsCard'
 import ProfileHeader from '@/components/player/ProfileHeader'
 import RecentGames from '@/components/player/RecentGames'
 import { loadPlayerElo } from '@/lib/data/elo'
+import { overdueLabel, todayISO } from '@/lib/dates'
 import SectionCard from '@/components/common/SectionCard'
+import { resultDotClass } from '@/components/player/FormDots'
+import { cn } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
 
@@ -53,7 +56,7 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
           .where(and(eq(games.tournamentId, tournament.id), mine, inArray(games.status, [...FINISHED_STATUSES])))
           .orderBy(games.confirmedAt),
         // Scheduled games between the two of you that haven't been played yet.
-        db.select({ id: games.id, status: games.status, matchdayNumber: matchdays.number })
+        db.select({ id: games.id, status: games.status, isCatchUp: games.isCatchUp, matchdayNumber: matchdays.number, weekEnd: matchdays.weekEnd })
           .from(games)
           .leftJoin(matchdays, eq(matchdays.id, games.matchdayId))
           .where(and(
@@ -80,6 +83,7 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
   if (!player) notFound()
 
   const [scores, playerRows, upcomingH2H, catchUpRows] = season ?? [[], [], [], []]
+  const today = todayISO()
   const stats = scores.find(s => s.userId === playerId)
   const rank = scores.findIndex(s => s.userId === playerId)
   const playerGames = playerRows.map(r => r.game)
@@ -128,7 +132,7 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
       />
 
       {/* Two columns from lg: their season on the left, you-and-them on the right. */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="space-y-6">
           {stats ? (
             <PlayerStatsCard stats={stats} form={playerForm} />
@@ -168,7 +172,7 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
                       <div className="flex items-center justify-center gap-1 mb-4" title="Your results in this rivalry, oldest to newest">
                         {[...h2h].reverse().map(r => {
                           const youWon = !r.forfeited && r.oppSets > r.theirSets
-                          return <span key={r.gameId} className={`w-4 h-4 rounded-full ${youWon ? 'bg-green-500' : 'bg-red-500'}`} title={`${r.oppSets}–${r.theirSets}`} />
+                          return <span key={r.gameId} className={cn(resultDotClass(youWon ? 'W' : 'L'), 'h-4 w-4 text-[9px]')} title={`${r.oppSets}–${r.theirSets}`}>{youWon ? 'W' : 'L'}</span>
                         })}
                       </div>
                     )}
@@ -197,19 +201,24 @@ export default async function PlayerProfilePage({ params }: { params: Promise<{ 
                 {upcomingH2H.length > 0 && (
                   <>
                     {h2h.length > 0 && <Separator className="my-3" />}
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Upcoming</p>
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">To play</p>
                     <div className="space-y-2">
-                      {upcomingH2H.map(g => (
-                        <Link key={g.id} href={`/games/${g.id}`} className="flex items-center justify-between text-sm hover:bg-muted/40 -mx-2 px-2 py-1 rounded-md transition-colors">
-                          <div className="flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full flex items-center justify-center text-xs bg-muted text-muted-foreground">📅</span>
-                            <span className="text-muted-foreground">
-                              {g.status === 'postponed' ? 'Postponed' : 'Scheduled'}
-                            </span>
-                          </div>
-                          <span className="text-xs text-muted-foreground">MD {g.matchdayNumber ?? '?'}</span>
-                        </Link>
-                      ))}
+                      {upcomingH2H.map(g => {
+                        // A game whose week has passed is owed, not "scheduled" — say how late it is.
+                        const overdue = g.isCatchUp || (g.weekEnd != null && g.weekEnd < today)
+                        const label = g.status === 'postponed' ? 'Postponed'
+                          : overdue ? (g.weekEnd ? overdueLabel(g.weekEnd).text : 'Catch-up')
+                          : 'Scheduled'
+                        return (
+                          <Link key={g.id} href={`/games/${g.id}`} className="flex items-center justify-between text-sm hover:bg-muted/40 -mx-2 px-2 py-1 rounded-md transition-colors">
+                            <div className="flex items-center gap-2">
+                              <span className="w-5 h-5 rounded-full flex items-center justify-center text-xs bg-muted text-muted-foreground">{overdue ? '⏳' : '📅'}</span>
+                              <span className={overdue ? 'font-medium text-orange-600 dark:text-orange-400' : 'text-muted-foreground'}>{label}</span>
+                            </div>
+                            <span className="text-xs text-muted-foreground">{g.isCatchUp ? 'Catch-up' : `MD ${g.matchdayNumber ?? '?'}`}</span>
+                          </Link>
+                        )
+                      })}
                     </div>
                   </>
                 )}

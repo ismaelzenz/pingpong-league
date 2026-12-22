@@ -108,10 +108,11 @@ export default async function MyGamesPage() {
   const owed = items.filter(i => i.bucket === 'catchUp').length
   const left = items.length - played.length
 
+  // A stat, not a button: label first, no border of its own — the strip around them is the only box.
   const tile = (value: React.ReactNode, label: string, tone?: string) => (
-    <div className="rounded-xl bg-card px-3 py-2.5 text-center ring-1 ring-foreground/10">
+    <div className="px-4 py-2">
+      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className={cn('text-2xl font-black leading-tight tabular-nums', tone)}>{value}</p>
-      <p className="text-xs text-muted-foreground">{label}</p>
     </div>
   )
 
@@ -130,7 +131,7 @@ export default async function MyGamesPage() {
       ) : (
         <>
           {/* How you're doing at a glance; "to catch up" goes orange when you owe games. */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-y-1 rounded-xl bg-muted/50 py-1 sm:grid-cols-4 sm:divide-x sm:divide-border">
             {tile(<><span className="text-green-600 dark:text-green-500">{wins}</span><span className="text-muted-foreground">–</span><span className="text-red-500">{played.length - wins}</span></>, 'Won–lost')}
             {tile(played.length, 'Played')}
             {tile(left, 'Left to play')}

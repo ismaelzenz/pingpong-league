@@ -1,5 +1,5 @@
 import { db } from '@/lib/db'
-import { eloGamePlayers, eloHistory, users } from '@/lib/db/schema'
+import { eloHistory, users } from '@/lib/db/schema'
 import { and, desc, eq, exists, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { cached } from '@/lib/cache'
@@ -10,18 +10,6 @@ import { START_ELO, type EloSource } from '@/lib/domain/elo'
  * and the game list. Cached (lib/cache.ts); the ledger itself is maintained by
  * `lib/services/eloLedger.ts`.
  */
-
-/** Every casual game's two sides, keyed by game id. */
-export async function loadSides(): Promise<Map<number, { home: number[]; away: number[] }>> {
-  const rows = await db.select().from(eloGamePlayers).orderBy(eloGamePlayers.id)
-  const byGame = new Map<number, { home: number[]; away: number[] }>()
-  for (const r of rows) {
-    let e = byGame.get(r.eloGameId)
-    if (!e) { e = { home: [], away: [] }; byGame.set(r.eloGameId, e) }
-    e[r.side].push(r.userId)
-  }
-  return byGame
-}
 
 export interface EloStanding {
   userId: number

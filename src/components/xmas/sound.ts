@@ -1,29 +1,13 @@
 'use client'
 
-// Christmas music and sound effects for the TV.
-//  - Music: real recordings in public/xmas/music/, played as a shuffled playlist that pauses and
-//    resumes where it left off. All by Kevin MacLeod (incompetech.com), CC BY 4.0: the credit is
-//    on the TV lobby and in public/xmas/music/CREDITS.txt.
-//  - Sound effects (ticks, beeps, chimes): made in the browser with the Web Audio API.
+// Christmas sound effects for the TV (ticks, beeps, chimes), made in the browser with the Web
+// Audio API. There's no background music any more: the recordings were removed to keep the repo
+// small.
 //
 // Browsers only allow sound after a click on the page, so nothing plays until `unlock()` is called
 // from a click handler.
 
-const TRACKS = [
-  'jingle-bells',
-  'we-wish-you',
-  'deck-the-halls',
-  'up-on-a-housetop',
-  'holiday-weasel',
-  'sugar-plum-fairy',
-  'christmas-rap',
-] as const
-
-export type Track = (typeof TRACKS)[number]
-
-const MUSIC_VOLUME = 0.6
 const SFX_VOLUME = 0.6
-const FADE_MS = 700
 
 /** [MIDI note, length in seconds]. 60 = middle C. */
 type Note = [number, number]
@@ -31,27 +15,10 @@ type Note = [number, number]
 const C5 = 72, E5 = 76, G4 = 67, G5 = 79
 const freq = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
 
-function shuffled<T>(items: readonly T[]): T[] {
-  const a = [...items]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
-}
-
 class XmasSound {
   private ctx: AudioContext | null = null
   private sfxBus: GainNode | null = null
   private noise: AudioBuffer | null = null
-
-  // ── Music ──
-  private audio: HTMLAudioElement | null = null
-  /** Jingle Bells first, then the rest in a random order; reshuffled each time round. */
-  private queue: Track[] = ['jingle-bells', ...shuffled(TRACKS.filter(t => t !== 'jingle-bells'))]
-  private pos = 0
-  private wanted = false
-  private fade: ReturnType<typeof setInterval> | null = null
 
   /** Call from a click handler. Safe to call again. */
   async unlock() {
@@ -67,65 +34,6 @@ class XmasSound {
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1
     }
     if (this.ctx.state !== 'running') await this.ctx.resume()
-    if (!this.audio) {
-      this.audio = new Audio()
-      this.audio.preload = 'auto'
-      this.audio.volume = 0
-      this.audio.addEventListener('ended', () => this.next())
-      // A file that won't load shouldn't stop the music: skip it.
-      this.audio.addEventListener('error', () => { if (this.wanted) setTimeout(() => this.next(), 500) })
-      this.load()
-      // Starting playback inside the click is what tells the browser sound is allowed.
-      this.audio.play().then(() => { if (!this.wanted) this.audio?.pause() }).catch(() => {})
-    }
-  }
-
-  /** Music on (resumes where it paused, fading in) or off (fades out and pauses). */
-  music(on: boolean) {
-    if (on === this.wanted || !this.audio) return
-    this.wanted = on
-    const audio = this.audio
-    if (on) void audio.play().catch(() => {})
-    this.fadeTo(on ? MUSIC_VOLUME : 0, () => { if (!this.wanted) audio.pause() })
-  }
-
-  /** Jump to a track (it starts from the beginning if the music is on). */
-  playTrack(track: Track) {
-    if (!this.audio) return
-    const i = this.queue.indexOf(track)
-    this.pos = i >= 0 ? i : 0
-    this.load()
-    if (this.wanted) void this.audio.play().catch(() => {})
-  }
-
-  private next() {
-    this.pos++
-    if (this.pos >= this.queue.length) {
-      this.queue = shuffled(TRACKS)
-      this.pos = 0
-    }
-    this.load()
-    if (this.wanted) void this.audio!.play().catch(() => {})
-  }
-
-  private load() {
-    this.audio!.src = `/xmas/music/${this.queue[this.pos]}.mp3`
-  }
-
-  private fadeTo(target: number, done?: () => void) {
-    if (this.fade) clearInterval(this.fade)
-    const audio = this.audio!
-    const from = audio.volume
-    const start = performance.now()
-    this.fade = setInterval(() => {
-      const t = Math.min(1, (performance.now() - start) / FADE_MS)
-      audio.volume = from + (target - from) * t
-      if (t >= 1) {
-        clearInterval(this.fade!)
-        this.fade = null
-        done?.()
-      }
-    }, 30)
   }
 
   // ── Sound effects ──────────────────────────────────────────────────────────

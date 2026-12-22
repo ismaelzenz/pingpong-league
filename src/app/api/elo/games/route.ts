@@ -3,9 +3,9 @@ import { db } from '@/lib/db'
 import { eloGamePlayers, eloGames, users } from '@/lib/db/schema'
 import { requireUser } from '@/lib/auth/api'
 import { sendPush } from '@/lib/services/push'
-import { isValidResult } from '@/lib/domain/gameResult'
 import { winnersOf } from '@/lib/domain/elo'
 import { syncEloForGame } from '@/lib/services/eloLedger'
+import { withWriteTransaction } from '@/lib/services/writeTransaction'
 import { inArray, isNull, and } from 'drizzle-orm'
 import { afterEloGameChange } from '@/lib/cache'
 import { readJson } from '@/lib/http'
@@ -35,8 +35,10 @@ export async function POST(req: NextRequest) {
   const body = json
   const homePlayerIds = parseSide(body.homePlayerIds)
   const awayPlayerIds = parseSide(body.awayPlayerIds)
-  const homeSets = Number(body.homeSets)
-  const awaySets = Number(body.awaySets)
+  // Casual games record only who won (that's all a rating goes on); it's stored as a 2–0.
+  const winner = body.winner
+  const homeSets = winner === 'home' ? 2 : 0
+  const awaySets = winner === 'away' ? 2 : 0
 
   if (homePlayerIds.length === 0 || awayPlayerIds.length === 0) {
     return NextResponse.json({ error: 'Both sides need at least one player' }, { status: 400 })
@@ -48,8 +50,8 @@ export async function POST(req: NextRequest) {
   if (overlap.length) {
     return NextResponse.json({ error: 'A player can’t be on both sides' }, { status: 400 })
   }
-  if (!isValidResult(homeSets, awaySets)) {
-    return NextResponse.json({ error: 'Invalid result — best of 3, so 2–0 or 2–1' }, { status: 400 })
+  if (winner !== 'home' && winner !== 'away') {
+    return NextResponse.json({ error: 'Pick which side won' }, { status: 400 })
   }
 
   const everyone = [...homePlayerIds, ...awayPlayerIds]
@@ -68,19 +70,25 @@ export async function POST(req: NextRequest) {
   const now = new Date().toISOString()
   let id: number
   try {
-    const created = await db.insert(eloGames).values({
-      homeSets,
-      awaySets,
-      submittedBy: session.userId,
-      playedAt: now,
-    }).returning({ id: eloGames.id })
-    id = created[0].id
+    // The game and its line-up land together or not at all: a game with no players would show
+    // up in the casual list and the ledger rebuild with nobody to rate.
+    id = await withWriteTransaction(async tx => {
+      const created = await tx.insert(eloGames).values({
+        homeSets,
+        awaySets,
+        submittedBy: session.userId,
+        playedAt: now,
+      }).returning({ id: eloGames.id })
+      const gameId = created[0].id
+      await tx.insert(eloGamePlayers).values([
+        ...homePlayerIds.map(userId => ({ eloGameId: gameId, userId, side: 'home' as const })),
+        ...awayPlayerIds.map(userId => ({ eloGameId: gameId, userId, side: 'away' as const })),
+      ])
+      return gameId
+    })
 
-    await db.insert(eloGamePlayers).values([
-      ...homePlayerIds.map(userId => ({ eloGameId: id, userId, side: 'home' as const })),
-      ...awayPlayerIds.map(userId => ({ eloGameId: id, userId, side: 'away' as const })),
-    ])
-
+    // Rating runs its own transaction; if it fails, the game is saved and the next ledger
+    // rebuild rates it.
     await syncEloForGame('elo', id, winnersOf({ homePlayerIds, awayPlayerIds, homeSets, awaySets }))
   } catch (e) {
     // Surface the real reason (a missing table on a database that skipped `npm run db:init`, say)
@@ -94,7 +102,7 @@ export async function POST(req: NextRequest) {
   const others = everyone.filter(uid => uid !== session.userId)
   after(() => Promise.all(others.map(uid => sendPush(uid, {
     title: 'ELO game recorded',
-    body: `${session.name} logged your game ${homeSets}–${awaySets}. Tap to check it.`,
+    body: `${session.name} logged an ELO game you played in. Tap to check it.`,
     url: '/elo',
   }, 'resultRecorded'))))
 

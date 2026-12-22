@@ -38,14 +38,14 @@ export default async function InfoPage() {
           <li>🏓 <strong className="text-foreground">Best of 3 sets</strong> — first to win 2 sets wins the match.</li>
           <li>📅 <strong className="text-foreground">One game per week</strong> — each matchday covers one week.</li>
           <li>🏆 <strong className="text-foreground">Scoring</strong> — 1 point per set won, plus a 1-point bonus for winning the match. Win 2–0 → 3 pts. Win 2–1 → 3 pts, the opponent still gets 1 pt. A forfeit is 0 pts and a loss for both players (for a game that went unplayed and wasn&apos;t postponed).</li>
-          <li>📊 <strong className="text-foreground">Tiebreakers</strong> — points, then victories, then sets won, then fewest sets lost.</li>
+          <li>📊 <strong className="text-foreground">Tiebreakers</strong> — points, then having played at all, then victories, then fewer forfeits, then set difference, then sets won.</li>
         </ul>
       </Section>
 
       <Section icon={CalendarDays} title="Your week, step by step">
         <p>🆕 <strong className="text-foreground">New here?</strong> While registration is open, sign in and tap <strong className="text-foreground">Join the tournament</strong> on your dashboard (or from an invite link). Once the season has started, an admin adds latecomers.</p>
         <ol className="list-decimal pl-5 space-y-1.5">
-          <li>Open your <strong className="text-foreground">dashboard</strong> — it shows your <strong className="text-foreground">catch-up games</strong> (overdue/backlog) and your <strong className="text-foreground">upcoming games</strong>. For the full list of your games, use <strong className="text-foreground">My games</strong> (in the account menu).</li>
+          <li>Open your <strong className="text-foreground">dashboard</strong> — it shows your <strong className="text-foreground">catch-up games</strong> (overdue/backlog) and your <strong className="text-foreground">upcoming games</strong>. For the full list of your games, use <strong className="text-foreground">My games</strong> (in the main menu).</li>
           <li><strong className="text-foreground">Play your match</strong> Monday–Friday, its matchday week — or earlier if it suits you both. Catch-up games can be played anytime.</li>
           <li>Either player <strong className="text-foreground">enters the score</strong> — it counts straight away. If it’s wrong, the other one puts it right.</li>
           <li>Check the <strong className="text-foreground">Scoreboard</strong>, and tap any player&apos;s avatar to see their stats and your head-to-head.</li>
@@ -58,7 +58,7 @@ export default async function InfoPage() {
       <Section icon={ClipboardCheck} title="Entering results">
         <ul className="space-y-2">
           <li>Either player can <strong className="text-foreground">enter</strong> a result, including for a <strong className="text-foreground">future matchday</strong> if you played it early. There&apos;s <strong className="text-foreground">no confirmation step</strong> — it&apos;s recorded and counts immediately.</li>
-          <li>The other player is notified. If the score is wrong, they tap <strong className="text-foreground">Report a wrong result</strong> and enter the right one, which replaces it on the spot.</li>
+          <li>The other player is notified. If the score is wrong, they tap <strong className="text-foreground">Wrong score? Report it</strong> and enter the right one, which replaces it on the spot.</li>
           <li>The moment a result is entered is saved as <strong className="text-foreground">when the game was played</strong>. A later correction doesn&apos;t move that timestamp.</li>
           <li>Either player or an admin can <strong className="text-foreground">postpone</strong> a pending game.</li>
         </ul>

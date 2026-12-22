@@ -1,62 +1,39 @@
 'use client'
 
-import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useApiAction } from '@/hooks/useApiAction'
 import { Trash2 } from 'lucide-react'
 
 interface Props {
   gameId: number
-  homeName: string
-  awayName: string
-  homeSets: number
-  awaySets: number
+  /** The side recorded as losing: the correction hands them the win. */
+  loserNames: string
+  onClose: () => void
 }
 
-/** Correct or remove a casual game — the ELO-side equivalent of "report a wrong result". */
-export default function EloGameActions({ gameId, homeName, awayName, homeSets, awaySets }: Props) {
+/**
+ * Correct or remove a casual game — the ELO-side equivalent of "report a wrong result". Casual
+ * games record only who won, so the one correction is giving the win to the other side.
+ */
+export default function EloGameActions({ gameId, loserNames, onClose }: Props) {
   const { run, loading } = useApiAction()
-  const [open, setOpen] = useState(false)
-
-  const outcomes = [
-    { label: `${homeName} won`, detail: '2–0', homeSets: 2, awaySets: 0 },
-    { label: `${homeName} won`, detail: '2–1', homeSets: 2, awaySets: 1 },
-    { label: `${awayName} won`, detail: '2–1', homeSets: 1, awaySets: 2 },
-    { label: `${awayName} won`, detail: '2–0', homeSets: 0, awaySets: 2 },
-  ].filter(o => !(o.homeSets === homeSets && o.awaySets === awaySets))
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 shrink-0"
-      >
-        Wrong?
-      </button>
-    )
-  }
 
   return (
-    <div className="w-full space-y-2 border-t pt-2 mt-2">
-      <p className="text-xs text-muted-foreground">Pick the correct result, or remove the game.</p>
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">Wrong winner? Swap it, or remove the game.</p>
       <div className="flex flex-wrap gap-2">
-        {outcomes.map(o => (
-          <Button
-            key={`${o.homeSets}-${o.awaySets}`}
-            size="sm"
-            variant="outline"
-            disabled={loading}
-            onClick={() => run(`/api/elo/games/${gameId}`, {
-              method: 'PATCH',
-              body: { homeSets: o.homeSets, awaySets: o.awaySets },
-              success: (d: { eloChanged?: boolean }) =>
-                d.eloChanged ? 'Corrected — ratings recalculated.' : 'Corrected.',
-            })}
-          >
-            {o.label} {o.detail}
-          </Button>
-        ))}
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={loading}
+          onClick={() => run(`/api/elo/games/${gameId}`, {
+            method: 'PATCH',
+            body: { flip: true },
+            success: 'Corrected — ratings recalculated.',
+          })}
+        >
+          {loserNames} won
+        </Button>
         <Button
           size="sm"
           variant="ghost"
@@ -69,7 +46,7 @@ export default function EloGameActions({ gameId, homeName, awayName, homeSets, a
         >
           <Trash2 className="w-3.5 h-3.5 mr-1" /> Remove
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+        <Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
       </div>
     </div>
   )

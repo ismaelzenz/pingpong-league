@@ -6,6 +6,24 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /** A player's up-to-two-letter uppercase initials for avatar fallbacks, e.g. "Jane Roe" → "JR". */
+/**
+ * Whether dark text reads better than white on a `#rrggbb` background (WCAG relative luminance).
+ * Avatar colours are free to pick, so a pale yellow needs dark initials. Anything that isn't a hex
+ * colour counts as dark, which keeps the white initials every built-in colour uses.
+ */
+export function isLightColour(hex: string | null | undefined): boolean {
+  const m = hex?.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i)
+  if (!m) return false
+  const [r, g, b] = m.slice(1).map(h => {
+    const c = parseInt(h, 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  // 0.4, well above where the two contrasts meet (~0.18): the house colours (up to ~0.31, e.g.
+  // amber and lime) keep the white initials they've always had, and only genuinely pale picks flip.
+  return L > 0.4
+}
+
 export function getInitials(name: string | null | undefined): string {
   return (name ?? '?').split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
 }

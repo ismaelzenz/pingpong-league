@@ -6,8 +6,7 @@ import { toast } from 'sonner'
 import { useApiAction } from '@/hooks/useApiAction'
 import { cn, joinNames } from '@/lib/utils'
 import { X } from 'lucide-react'
-import { OUTCOMES, type Outcome } from '@/lib/domain/gameResult'
-import OutcomeButton from '@/components/game/OutcomeButton'
+import { Button } from '@/components/ui/button'
 import ConfirmResultPanel from '@/components/game/ConfirmResultPanel'
 
 interface Member { id: number; name: string; email: string }
@@ -81,7 +80,7 @@ function SideBox({ side, ids, label, armed, onArm, onRemove, nameOf }: {
  * is armed. Every account is eligible, which is the point — everyone who actually played gets a
  * rating out of it.
  *
- * Two steps: build the sides and pick the winner, then confirm. A recorded game moves every listed
+ * Two steps: build the sides and tap the side that won, then confirm. A recorded game moves every listed
  * player's rating immediately, so a mis-tap is a real edit to other people's numbers.
  */
 export default function RecordEloGameForm({ members, me }: Props) {
@@ -89,7 +88,8 @@ export default function RecordEloGameForm({ members, me }: Props) {
   const [home, setHome] = useState<number[]>([me.id])
   const [away, setAway] = useState<number[]>([])
   const [arm, setArm] = useState<Side>('away')
-  const [pending, setPending] = useState<Outcome | null>(null)
+  /** The side picked as the winner, waiting for the confirm step. */
+  const [pending, setPending] = useState<Side | null>(null)
 
   const byId = useMemo(() => new Map(members.map(m => [m.id, m])), [members])
   const nameOf = (id: number) => byId.get(id)?.name ?? '—'
@@ -120,8 +120,7 @@ export default function RecordEloGameForm({ members, me }: Props) {
       body: {
         homePlayerIds: home,
         awayPlayerIds: away,
-        homeSets: pending.homeSets,
-        awaySets: pending.awaySets,
+        winner: pending,
       },
       success: 'Game recorded — ratings updated',
     })
@@ -129,13 +128,13 @@ export default function RecordEloGameForm({ members, me }: Props) {
   }
 
   if (pending) {
-    const homeWon = pending.homeSets > pending.awaySets
+    const [winners, losers] = pending === 'home' ? [home, away] : [away, home]
     return (
       <ConfirmResultPanel
         score={<>
-          <span className={homeWon ? '' : 'text-muted-foreground'}>{joinNames(home.map(nameOf))}</span>
-          <span className="font-mono"> {pending.homeSets} – {pending.awaySets} </span>
-          <span className={homeWon ? 'text-muted-foreground' : ''}>{joinNames(away.map(nameOf))}</span>
+          {joinNames(winners.map(nameOf))}
+          <span className="font-normal text-muted-foreground"> beat </span>
+          {joinNames(losers.map(nameOf))}
         </>}
         note={<>Counts immediately and moves every listed player&apos;s rating. Anyone who played can correct it afterwards.</>}
         confirmLabel="Confirm"
@@ -162,30 +161,29 @@ export default function RecordEloGameForm({ members, me }: Props) {
       />
 
       <div>
-        <p className="text-sm text-muted-foreground mb-2">Who won, and how?</p>
+        <p className="text-sm text-muted-foreground mb-2">Who won?</p>
         <div className="grid grid-cols-2 gap-2">
           {(['home', 'away'] as const).map(side => (
-            <div key={side} className="space-y-2">
-              {OUTCOMES.filter(o => o.winner === side).map(o => (
-                <OutcomeButton
-                  key={o.detail}
-                  label={`${side === 'home' ? 'Side A' : 'Side B'} won`}
-                  detail={o.detail}
-                  disabled={loading || !ready}
-                  onClick={() => {
-                    if (!ready) { toast.error('Both sides need at least one player'); return }
-                    setPending(o)
-                  }}
-                />
-              ))}
-            </div>
+            <Button
+              key={side}
+              variant="outline"
+              className="h-11 font-semibold"
+              disabled={loading || !ready}
+              onClick={() => {
+                if (!ready) { toast.error('Both sides need at least one player'); return }
+                setPending(side)
+              }}
+            >
+              {side === 'home' ? 'Side A' : 'Side B'} won
+            </Button>
           ))}
         </div>
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Counts for ELO only — it never touches the league table. Sides can be uneven: each is rated
-        on its players&apos; average, so a bigger team isn&apos;t automatically a stronger one.
+        Counts for ELO only — it never touches the league table. Only the winner is recorded, since
+        that&apos;s all a rating goes on. Sides can be uneven: each is rated on its players&apos;
+        average, so a bigger team isn&apos;t automatically a stronger one.
       </p>
     </div>
   )

@@ -69,7 +69,7 @@ export default function EloRanks({ race }: { race: DisplayElo['race'] }) {
     const y = (rank: number) => pad.top + (rank - 1) * rowH
     const xEnd = W - pad.right
     const colourOf = (i: number) => LINE_COLOURS[i % LINE_COLOURS.length]
-    const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+    const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })
 
     chart = (
       <div className="relative" style={{ width: W, height: H }}>

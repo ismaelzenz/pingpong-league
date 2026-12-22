@@ -3,7 +3,6 @@ import { perspective, pointsFor } from '@/lib/domain/gameResult'
 export interface ScoreboardEntry {
   userId: number
   name: string
-  email: string
   avatarColor: string | null
   points: number
   setsWon: number
@@ -20,7 +19,6 @@ export interface ScoreboardEntry {
 export interface ScoreboardPlayer {
   userId: number
   name: string
-  email: string
   avatarColor: string | null
 }
 
@@ -62,7 +60,6 @@ export function buildScoreboard(players: ScoreboardPlayer[], finishedGames: Fini
     return {
       userId: p.userId,
       name: p.name,
-      email: p.email,
       avatarColor: p.avatarColor,
       points,
       setsWon,

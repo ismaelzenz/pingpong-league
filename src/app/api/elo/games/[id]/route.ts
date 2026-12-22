@@ -3,7 +3,6 @@ import { db } from '@/lib/db'
 import { eloGamePlayers, eloGames, eloHistory } from '@/lib/db/schema'
 import { requireUser } from '@/lib/auth/api'
 import { sendPush } from '@/lib/services/push'
-import { isValidResult } from '@/lib/domain/gameResult'
 import { winnersOf } from '@/lib/domain/elo'
 import { rebuildEloLedger, syncEloForGame } from '@/lib/services/eloLedger'
 import { and, eq } from 'drizzle-orm'
@@ -23,9 +22,9 @@ async function loadGame(gameId: number) {
 }
 
 /**
- * Correct a casual game's score ("report a wrong result"). Anyone who played can do it, it takes
- * effect immediately, and — as everywhere else — the ratings are only replayed if the result
- * actually changed which side won.
+ * Correct a casual game ("report a wrong result"): `{ flip: true }` hands the win to the other
+ * side. Casual games only record who won, so that's the only correction there is. Anyone who
+ * played can do it, it takes effect immediately, and the ratings are replayed from this game on.
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await requireUser()
@@ -43,17 +42,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const json = await readJson(req)
   if (json instanceof NextResponse) return json
-  const { homeSets, awaySets } = json
-  if (!isValidResult(Number(homeSets), Number(awaySets))) {
-    return NextResponse.json({ error: 'Invalid result — best of 3, so 2–0 or 2–1' }, { status: 400 })
-  }
-  if (Number(homeSets) === game.homeSets && Number(awaySets) === game.awaySets) {
-    return NextResponse.json({ error: 'That is already the recorded result' }, { status: 400 })
-  }
+  if (json.flip !== true) return NextResponse.json({ error: 'Send { flip: true } to swap the winner' }, { status: 400 })
+  // Stored as a 2–0 for the new winner: the sets were never what casual ratings went on.
+  const homeWonBefore = game.homeSets > game.awaySets
+  const homeSets = homeWonBefore ? 0 : 2
+  const awaySets = homeWonBefore ? 2 : 0
 
   await db.update(eloGames).set({
-    homeSets: Number(homeSets),
-    awaySets: Number(awaySets),
+    homeSets,
+    awaySets,
     correctedBy: session.userId,
     correctedAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -61,14 +58,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }).where(eq(eloGames.id, gameId))
 
   const eloChanged = await syncEloForGame('elo', gameId, winnersOf({
-    homePlayerIds, awayPlayerIds, homeSets: Number(homeSets), awaySets: Number(awaySets),
+    homePlayerIds, awayPlayerIds, homeSets, awaySets,
   }))
 
   if (played) {
     const others = everyone.filter(uid => uid !== session.userId)
     after(() => Promise.all(others.map(uid => sendPush(uid, {
       title: 'ELO game corrected',
-      body: `${session.name} changed the score to ${homeSets}–${awaySets}.`,
+      body: `${session.name} corrected an ELO game you played in: the other side won.`,
       url: '/elo',
     }, 'resultCorrected'))))
   }
